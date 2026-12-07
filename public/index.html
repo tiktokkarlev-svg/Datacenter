@@ -1,0 +1,2005 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Data Center Simulator — v0.5.5.5</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@400;500;700&display=swap">
+<style>
+/* Layout: blue night-shift console. Main menu over a wall of blinking rack LEDs; in game: gauges on top, raised-floor grid as the stage, tabbed operations sidebar. Single dark look by choice. */
+:root{
+  --bg:#0a1320; --panel:#111f31; --panel2:#16283e; --line:#203752; --line2:#2c4868;
+  --fg:#dbe7f3; --muted:#7f97b2; --cool:#56c6e6; --blue:#3d7bd9; --volt:#e6cf63;
+  --ok:#4cc38a; --warn:#f0a646; --crit:#ef5d5d;
+  --tile:#132235; --dot:#08111c; --coolzone:#163a52; --preview:#1d4a66;
+  --rack:#08101a; --slot:#17283b;
+  --cpu:#6ea8fe; --sto:#b392f0; --gpu:#f28fad;
+  --display:'Unbounded','Segoe UI',system-ui,sans-serif;
+  --body:'IBM Plex Sans','Segoe UI',system-ui,sans-serif;
+  --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);font-size:14px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 40px}
+body.tutoring{padding-bottom:220px}
+button{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--cool);outline-offset:2px}
+.noanim *,.noanim *::before,.noanim *::after{animation:none!important;transition:none!important}
+
+.menu{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;display:grid;align-items:center;
+  padding:max(24px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
+.menu canvas{position:fixed;inset:0;width:100%;height:100%;z-index:-2;display:block}
+.menu::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(10,19,32,.97) 0%,rgba(10,19,32,.86) 42%,rgba(10,19,32,.35) 100%),radial-gradient(ellipse at 80% 20%,rgba(61,123,217,.18),transparent 60%)}
+.menu-inner{width:100%;max-width:1100px;margin:0 auto;display:grid;gap:28px}
+.menu-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.eyebrow{font:500 11px var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--cool)}
+.menu h1{font-family:var(--display);font-weight:700;font-size:clamp(2.1rem,7vw,4rem);line-height:1.02;margin:8px 0 0;letter-spacing:-.01em;text-wrap:balance}
+.menu h1 em{font-style:normal;color:var(--cool)}
+.menu p.lede{max-width:46ch;color:var(--muted);font-size:15px;margin:12px 0 0}
+.mbtns{display:grid;gap:8px;width:min(320px,100%)}
+.mbtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:rgba(17,31,49,.85);border:1px solid var(--line2);border-radius:6px;padding:12px 14px;cursor:pointer;font:500 15px var(--body);transition:border-color .15s,background .15s,transform .15s}
+.mbtn::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--line2);flex:none;transition:background .15s,box-shadow .15s}
+.mbtn:hover,.mbtn:focus-visible{border-color:var(--cool);background:rgba(22,40,62,.95);transform:translateX(3px)}
+.mbtn:hover::before,.mbtn:focus-visible::before{background:var(--cool);box-shadow:0 0 8px var(--cool)}
+.mbtn.pri{border-color:var(--blue);background:linear-gradient(90deg,rgba(61,123,217,.35),rgba(17,31,49,.85))}
+.mbtn.pri::before{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.mbtn small{margin-left:auto;font:500 11px var(--mono);color:var(--muted)}
+.mfoot{font:500 11px var(--mono);color:var(--muted);letter-spacing:.04em}
+
+.modal{position:fixed;inset:0;z-index:50;background:rgba(4,9,16,.78);display:grid;place-items:center;padding:20px}
+.mbox{background:var(--panel);border:1px solid var(--line2);border-radius:10px;padding:20px;width:min(420px,100%);display:grid;gap:14px;max-height:calc(100vh - 40px);overflow:auto}
+.mbox h2{font-family:var(--display);font-size:16px;font-weight:500;margin:0;letter-spacing:.02em;text-transform:none}
+.mbox p{margin:0;color:var(--muted)}
+.setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-block:6px;border-top:1px solid var(--line)}
+.setrow label{display:flex;align-items:center;gap:8px;cursor:pointer}
+
+.wrap{max-width:1240px;margin:0 auto;display:grid;gap:14px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px}
+.brand{font-family:var(--display);font-weight:700;font-size:1.05rem;margin:0;display:flex;align-items:baseline;gap:10px}
+.brand span{font:500 11px var(--mono);color:var(--muted);letter-spacing:.06em}
+.clock{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.time{font-family:var(--mono);font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums;margin-right:4px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden}
+.seg button{background:var(--panel);color:var(--muted);border:0;padding:6px 11px;font:500 13px var(--body);cursor:pointer}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button[aria-pressed="true"]{background:var(--cool);color:#04202b}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;border-radius:8px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:9px 12px;min-width:0}
+.k{font-size:11px;text-transform:uppercase;letter-spacing:.09em;color:var(--muted)}
+.v{font-family:var(--mono);font-weight:500;font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.v .sub{font-size:12px;color:var(--muted)}
+.pos{color:var(--ok)} .neg{color:var(--crit)}
+.meter{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:7px}
+.meter i{display:block;height:100%;background:var(--cool);transition:width .3s}
+.meter i.hot{background:var(--warn)} .meter i.max{background:var(--crit)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:14px;align-items:start}
+@media (max-width:940px){.main{grid-template-columns:minmax(0,1fr)}}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;display:grid;gap:10px;min-width:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-radius:6px}
+.tool{display:flex;align-items:center;gap:7px;background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:6px 10px;font:500 13px var(--body);cursor:pointer}
+.tool kbd{font:500 10px var(--mono);color:var(--muted);border:1px solid var(--line2);border-radius:3px;padding:0 4px}
+.tool .pr{font:500 11px var(--mono);color:var(--muted)}
+.tool .sw{width:9px;height:9px;border-radius:2px}
+.tool[aria-pressed="true"]{border-color:var(--cool);box-shadow:inset 0 0 0 1px var(--cool)}
+.tool:disabled{opacity:.4;cursor:not-allowed}
+.toolsep{width:1px;align-self:stretch;background:var(--line2);margin:0 2px}
+.supbar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:12px;color:var(--muted)}
+.supbar .seg button{font-size:12px;padding:5px 9px}
+.toggle{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer}
+.floor{position:relative;display:block;width:100%;max-width:820px;aspect-ratio:760/510;margin:0 auto;overflow:hidden;border:1px solid var(--line);border-radius:7px;background:radial-gradient(ellipse at 52% 62%,rgba(42,105,143,.18),transparent 58%),linear-gradient(145deg,#0b1727,#0a1422 68%,#08111d);isolation:isolate}
+.iso-scene{display:block;width:100%;height:100%;overflow:visible}
+.iso-hit{fill:rgba(86,198,230,0);stroke:rgba(86,198,230,.07);stroke-width:1;cursor:pointer;pointer-events:all}
+.iso-hit:hover{fill:rgba(86,198,230,.13);stroke:var(--cool);stroke-width:1.6}
+.iso-hit.sel{fill:rgba(86,198,230,.16);stroke:var(--fg);stroke-width:2}
+.iso-hit.pv{fill:rgba(61,123,217,.2);stroke:var(--blue)}
+.iso-hit.cz{fill:rgba(86,198,230,.12);stroke:rgba(86,198,230,.35)}
+.iso-equipment{cursor:pointer}.iso-equipment:hover{filter:brightness(1.18)}
+.iso-led{filter:drop-shadow(0 0 2px currentColor)}
+.iso-label{font:10px var(--mono);fill:var(--muted);letter-spacing:.04em}
+.iso-alert{font:700 11px var(--mono);fill:#ffd9d9}
+.floor .cell{display:none}
+@media(max-width:600px){.stage{padding:8px}.iso-label{font-size:11px}}
+.cell{aspect-ratio:1;position:relative;border:0;padding:0;margin:0;cursor:pointer;min-width:0;border-radius:2px;
+  background-color:var(--tile);background-image:radial-gradient(circle,var(--dot) 16%,transparent 20%);background-size:25% 25%}
+.cell.cz{background-color:var(--coolzone)} .cell.pv{background-color:var(--preview)}
+.cell:hover{filter:brightness(1.18)}
+.cell.sel{outline:2px solid var(--fg);outline-offset:-2px;z-index:1}
+.cell:focus-visible{outline:2px solid var(--cool);outline-offset:-2px;z-index:2}
+.rk{position:absolute;inset:7% 15% 22%;background:var(--rack);border:1px solid var(--line2);border-radius:3px;display:grid;gap:2px;padding:3px}
+.cell.warm .rk{border-color:var(--warn)} .cell.down .rk{border-color:var(--crit)}
+.rk i{border-radius:1px;position:relative;background:var(--slot);min-height:0}
+.rk i.tr{background:transparent;outline:1px dashed var(--muted);outline-offset:-1px}
+.rk i.cpu{background:color-mix(in srgb,var(--cpu) 38%,var(--rack))}
+.rk i.sto{background:color-mix(in srgb,var(--sto) 38%,var(--rack))}
+.rk i.gpu{background:color-mix(in srgb,var(--gpu) 38%,var(--rack))}
+.rk i.m::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--cl,transparent)}
+.rk i.m::after{content:"";position:absolute;right:3px;top:50%;width:3px;height:3px;margin-top:-1.5px;border-radius:50%;background:var(--led,var(--muted))}
+.rk i.on{--led:var(--ok)} .rk i.on::after{animation:blink .9s steps(2) infinite}
+.rk i.on:nth-child(even)::after{animation-duration:.6s}
+.rk i.hot{--led:var(--warn)} .rk i.bad{--led:var(--crit)} .rk i.bad::after{animation:blink .4s steps(2) infinite}
+.tl{position:absolute;left:0;right:0;bottom:3%;text-align:center;font:700 10px var(--mono);font-variant-numeric:tabular-nums;color:var(--muted)}
+.cell.warm .tl{color:var(--warn)} .cell.down .tl{color:var(--crit)}
+.fan{position:absolute;inset:14% 14% 26%;border-radius:50%;border:2px solid var(--cool);display:grid;place-items:center}
+.fan b{width:78%;aspect-ratio:1;border-radius:50%;background:conic-gradient(var(--cool) 0 14%,transparent 0 25%,var(--cool) 0 39%,transparent 0 50%,var(--cool) 0 64%,transparent 0 75%,var(--cool) 0 89%,transparent 0);opacity:.75;animation:spin 1.3s linear infinite}
+.cell.off .fan{border-color:var(--muted)} .cell.off .fan b{animation:none;opacity:.3}
+.pw{position:absolute;inset:12% 18% 26%;border:1px solid var(--line2);border-radius:3px;background:var(--rack);display:grid;place-items:center}
+.pw svg{width:52%;height:52%;fill:var(--volt)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.side{display:grid;gap:14px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;display:grid;gap:10px;min-width:0}
+h2{font-family:var(--display);font-size:12.5px;font-weight:500;letter-spacing:.06em;text-transform:uppercase;margin:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tabs{display:flex;flex-wrap:wrap;gap:2px;border-bottom:1px solid var(--line);margin:-4px -4px 0}
+.tab{background:none;border:0;border-bottom:2px solid transparent;padding:8px 10px;cursor:pointer;font:500 13px var(--body);color:var(--muted);display:flex;align-items:center;gap:6px}
+.tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--cool)}
+.tab b{font:600 10px var(--mono);background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:0 5px;color:var(--muted)}
+.list{display:grid;gap:8px}
+.card{border:1px solid var(--line);border-radius:6px;padding:10px;display:grid;gap:6px;background:var(--panel2);min-width:0}
+.card.locked{opacity:.62}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.name{font-weight:600;min-width:0}
+.tag{font:500 10.5px var(--body);text-transform:uppercase;letter-spacing:.07em;padding:2px 7px;border-radius:10px;border:1px solid var(--line2);color:var(--muted);white-space:nowrap}
+.meta{font:500 12px var(--mono);color:var(--muted);font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:4px 12px}
+.meta b{color:var(--fg);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{font:600 11px var(--mono);padding:2px 7px;border-radius:4px;border:1px solid}
+.chip.cpu{color:var(--cpu);border-color:color-mix(in srgb,var(--cpu) 45%,transparent)}
+.chip.sto{color:var(--sto);border-color:color-mix(in srgb,var(--sto) 45%,transparent)}
+.chip.gpu{color:var(--gpu);border-color:color-mix(in srgb,var(--gpu) 45%,transparent)}
+.req{font-size:12px;color:var(--volt)}
+.pill{font:600 11px var(--body);padding:2px 8px;border-radius:10px;white-space:nowrap}
+.pill.ok{background:rgba(76,195,138,.15);color:var(--ok)} .pill.bad{background:rgba(239,93,93,.15);color:var(--crit)} .pill.run{background:rgba(86,198,230,.15);color:var(--cool)}
+.btn{background:var(--panel2);border:1px solid var(--line2);border-radius:5px;padding:6px 11px;font:500 13px var(--body);cursor:pointer}
+.btn.pri{background:var(--cool);border-color:transparent;color:#04202b}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{padding:4px 9px;font-size:12px}
+.empty{font-size:13px;color:var(--muted);margin:0}
+.prog{height:5px;background:var(--line);border-radius:3px;overflow:hidden} .prog i{display:block;height:100%;background:var(--cool)}
+.goals{list-style:none;margin:0;padding:0;display:grid;gap:6px;counter-reset:g}
+.goals li{display:flex;gap:9px;align-items:flex-start;font-size:13px;color:var(--muted)}
+.goals li::before{counter-increment:g;content:counter(g);flex:none;width:19px;height:19px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;font:600 10px var(--mono)}
+.goals li.cur{color:var(--fg)} .goals li.cur::before{border-color:var(--cool);color:var(--cool)}
+.goals li.done{text-decoration:line-through;opacity:.55} .goals li.done::before{content:"✓";background:var(--ok);border-color:var(--ok);color:#06230f}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:5px;max-height:220px;overflow:auto;font-size:12.5px}
+.log li{display:flex;gap:8px;min-width:0}
+.log time{font:500 11px var(--mono);color:var(--muted);flex:none;padding-top:1px}
+.log .ok{color:var(--ok)} .log .warn{color:var(--warn)} .log .crit{color:var(--crit)}
+.insp dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:13px}
+.insp dt{color:var(--muted)} .insp dd{margin:0;font-family:var(--mono);font-size:12.5px;text-align:right}
+.slots{display:grid;gap:5px}
+.slotrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;border:1px solid var(--line);border-radius:5px;padding:6px 8px;background:var(--panel2)}
+.slotrow .sw{width:9px;height:9px;border-radius:2px;flex:none}
+.slotrow .st{color:var(--muted);font-family:var(--mono);font-size:11.5px;margin-left:auto}
+.slotrow.emptyslot{border-style:dashed;background:transparent;color:var(--muted)}
+.slotrow .acts{display:flex;gap:5px;flex-wrap:wrap}
+details{font-size:13px;color:var(--muted)}
+details summary{cursor:pointer;color:var(--fg)}
+details ul{margin:8px 0 0;padding-left:18px;display:grid;gap:4px}
+
+/* events and city */
+.mbox:has(.ev){width:min(500px,100%)}
+.ev{display:grid;gap:12px}
+.evtop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.evcat{font:600 10.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;padding:3px 8px;border-radius:4px;border:1px solid var(--evc);color:var(--evc)}
+.evcat.media{--evc:var(--gpu)} .evcat.city{--evc:var(--cool)} .evcat.people{--evc:var(--volt)} .evcat.crisis{--evc:var(--crit)} .evcat.good{--evc:var(--ok)}
+.evsrc{font:500 11.5px var(--mono);color:var(--muted)}
+.mbox .ev h2{font-size:18px;line-height:1.3;text-wrap:balance}
+.ev blockquote{margin:0;padding:10px 12px;border-left:3px solid var(--line2);background:var(--panel2);border-radius:0 6px 6px 0;font-size:14px;color:var(--fg)}
+.mbox p.result{color:var(--fg);font-size:14px}
+.choices{display:grid;gap:8px}
+.choice{display:grid;gap:4px;text-align:left;background:var(--panel2);border:1px solid var(--line2);border-radius:6px;padding:10px 12px;cursor:pointer}
+button.choice:hover:not(:disabled),button.choice:focus-visible{border-color:var(--cool)}
+.choice:disabled{opacity:.45;cursor:not-allowed}
+.choice b{font-weight:600;font-size:14px}
+.choice span{font:500 11.5px var(--mono);color:var(--muted);line-height:1.5}
+.ev em{font-style:normal}
+.ev em.g{color:var(--ok)} .ev em.b{color:var(--crit)} .ev em.r{color:var(--warn)}
+.hint{font-size:12px;color:var(--muted);margin:0}
+.gauge{display:grid;gap:6px}
+.gauge b{font:500 20px var(--mono);font-variant-numeric:tabular-nums}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;transition:width .3s}
+.effects{display:flex;flex-wrap:wrap;gap:6px}
+.eff{font:600 11px var(--mono);padding:3px 8px;border-radius:4px;background:var(--panel2);border:1px solid var(--warn);color:var(--warn)}
+.news{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.news li{display:grid;gap:2px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.news li:last-child{border-bottom:0;padding-bottom:0}
+.news .src{font:500 10.5px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.news .hl{font-weight:600;font-size:13px}
+.news .src i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--crit)}
+.news .src i.g{background:var(--ok)}
+.news .src i.n{background:var(--muted)}
+.roadlist{display:grid;gap:8px}
+.mbox:has(.wiki){width:min(880px,100%)}
+.wiki{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;min-height:0}
+.wnav{display:grid;gap:2px;align-content:start;max-height:62vh;overflow:auto}
+.wnav button{text-align:left;background:none;border:0;border-left:2px solid transparent;padding:6px 10px;font:500 13px var(--body);color:var(--muted);cursor:pointer;border-radius:0 4px 4px 0}
+.wnav button[aria-current="true"]{color:var(--fg);border-left-color:var(--cool);background:var(--panel2)}
+.wbody{max-height:62vh;overflow:auto;font-size:14px;line-height:1.6;padding-right:6px;min-width:0}
+.mbox .wbody p{margin:0 0 10px;color:var(--fg)}
+.wbody ul{margin:0 0 10px;padding-left:18px;display:grid;gap:5px}
+.wbody li::marker{color:var(--cool)}
+.wbody b{color:var(--cool);font-weight:600}
+.wbody h3{font-family:var(--display);font-size:15px;font-weight:500;margin:0 0 10px}
+@media (max-width:640px){.wiki{grid-template-columns:minmax(0,1fr)}.wnav{display:flex;flex-wrap:wrap;gap:4px;max-height:none}.wnav button{border:1px solid var(--line2);border-radius:14px;padding:4px 10px;font-size:12px}.wnav button[aria-current="true"]{border-color:var(--cool)}}
+.plan{margin:0;padding-left:18px;display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.plan li::marker{color:var(--cool)}
+.roadlist .card{gap:4px}
+.pill.vote{background:rgba(240,166,70,.15);color:var(--warn)}
+
+/* feedback */
+.toast{position:fixed;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(360px,calc(100% - 32px));z-index:35;background:var(--panel2);border:1px solid var(--cool);border-radius:10px;padding:14px;display:grid;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.toast p{margin:0;font-size:13.5px}
+a.btn{text-decoration:none;color:inherit;display:inline-flex;align-items:center}
+a.btn.pri{color:#04202b}
+.bugsteps{margin:0;padding-left:20px;color:var(--fg);display:grid;gap:2px}
+.diag{display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--bg);border:1px solid var(--line2);border-radius:6px;padding:8px 10px}
+.relbar{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,var(--crit),var(--line2) 50%,var(--ok))}
+.relbar i{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;border:2px solid var(--panel2);box-shadow:0 0 0 1px var(--line2)}
+.rel{display:grid;gap:4px}
+.relk{font:600 12px var(--body)}
+.mem{display:grid;gap:3px;border-top:1px dashed var(--line2);padding-top:6px}
+.mem span{font:500 11.5px var(--mono);color:var(--muted)}
+.card.warncard{border-color:var(--warn)}
+.card .meta b{color:var(--fg);font-weight:500}
+.diag code{font:500 11.5px var(--mono);color:var(--cool);flex:1;min-width:0;overflow-wrap:anywhere;user-select:all}
+
+.coach{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));margin:0 auto;width:min(480px,calc(100% - 32px));z-index:30;
+  background:var(--panel2);border:1px solid var(--cool);border-radius:10px;padding:14px 16px;display:grid;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.coach .row span{font:500 11px var(--mono);color:var(--cool);letter-spacing:.08em;text-transform:uppercase}
+.coach p{margin:0;font-size:14px}
+.spot{position:relative;z-index:5;box-shadow:0 0 0 3px var(--cool),0 0 26px rgba(86,198,230,.45)!important;animation:pulse 1.6s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{50%{opacity:.25}}
+@keyframes pulse{50%{box-shadow:0 0 0 3px var(--cool),0 0 8px rgba(86,198,230,.2)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>@media(max-width:600px){button{touch-action:manipulation} #floor{min-width:0} .iso-scene{max-width:100%;height:auto} #mbox{max-height:85dvh;overflow:auto}}</style>
+</head>
+<body>
+
+
+<div class="menu" id="menu">
+  <canvas id="bgc" aria-hidden="true"></canvas>
+  <div class="menu-inner">
+    <div>
+      <div class="menu-top">
+        <div class="eyebrow" data-en="In development · version 0.5.0.2">В разработке · версия 0.5.0.2</div>
+        <div class="seg" aria-label="Language">
+          <button data-lang="ru">RU</button><button data-lang="en">EN</button>
+        </div>
+      </div>
+      <h1 data-en="Data Center<br><em>Simulator</em>">Симулятор<br><em>ЦОД</em></h1>
+      <p class="lede" data-en="Build a data center from scratch: racks, cooling and power, clients from crypto miners to the public sector. Don't let the servers overheat.">Построй дата-центр с нуля: стойки, охлаждение и электричество, клиенты от майнеров до госсектора. Не дай серверам перегреться.</p>
+    </div>
+    <div class="mbtns" id="mbtns"></div>
+    <div class="mfoot" data-en="In game: 1–8 tools · Space pause · Esc menu">Клавиши в игре: 1–8 инструменты · пробел пауза · Esc меню</div>
+  </div>
+</div>
+
+<div class="wrap" id="game" hidden>
+  <header class="top">
+    <p class="brand"><span data-en="Data Center Simulator" style="font:inherit;color:inherit;letter-spacing:inherit">Симулятор ЦОД</span> <span>v0.5.5.5</span></p>
+    <div class="clock">
+      <span class="time" id="time"></span>
+      <div class="seg" id="speed">
+        <button data-speed="0" aria-pressed="false" data-en="Pause">Пауза</button>
+        <button data-speed="1" aria-pressed="true">1×</button>
+        <button data-speed="2" aria-pressed="false">2×</button>
+      </div>
+      <button class="btn sm" data-act="wiki" data-en="Guide">Справочник</button>
+      <button class="btn sm" data-act="bug" data-en="Found a bug?">Нашли баг?</button>
+      <button class="btn sm" data-act="pause" data-en="Menu">Меню</button>
+    </div>
+  </header>
+
+  <section class="stats" id="stats"></section>
+
+  <div class="main">
+    <section class="stage">
+      <div class="toolbar" id="tools"></div>
+      <div class="supbar" id="supbar">
+        <span data-en="Server supplier:">Поставщик серверов:</span>
+        <div class="seg" id="sup"></div>
+        <span id="supnote"></span>
+        <label class="toggle"><input type="checkbox" id="showcool"> <span data-en="Cooling zones">Зоны охлаждения</span></label>
+      </div>
+      <div class="floor" id="floor" role="grid" aria-label="Isometric server hall"></div>
+      <div class="legend">
+        <span><i style="background:var(--cpu)"></i><span data-en="CPU node">CPU-узел</span></span>
+        <span><i style="background:var(--sto)"></i><span data-en="Storage">СХД</span></span>
+        <span><i style="background:var(--gpu)"></i><span data-en="GPU node">GPU-узел</span></span>
+        <span><i style="background:var(--ok);border-radius:50%"></i><span data-en="Serving a client">Работает на клиента</span></span>
+        <span><i style="background:var(--warn);border-radius:50%"></i><span data-en="Running hot">Греется</span></span>
+        <span><i style="background:var(--crit);border-radius:50%"></i><span data-en="Down">Простой</span></span>
+      </div>
+      <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="wiki" data-id="basics" data-en="How everything works: open the guide">Как всё устроено: открыть справочник</button></div>
+    </section>
+
+    <aside class="side">
+      <section class="panel insp" id="insp" hidden></section>
+      <section class="panel" id="sidepanel">
+        <div class="tabs" role="tablist" id="side-tabs">
+          <button class="tab" role="tab" data-tab="orders"><span data-en="Orders">Заказы</span> <b id="tb-orders">0</b></button>
+          <button class="tab" role="tab" data-tab="research"><span data-en="Research">Исследования</span> <b id="tb-research">—</b></button>
+          <button class="tab" role="tab" data-tab="city"><span data-en="Press">Пресса</span> <b id="tb-city">10</b></button>
+          <button class="tab" role="tab" data-tab="town"><span data-en="City">Город</span> <b id="tb-town">50</b></button>
+          <button class="tab" role="tab" data-tab="log"><span data-en="Goals & log">Цели и журнал</span></button>
+        </div>
+        <div id="tabbody" class="list"></div>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<div class="coach" id="coach" hidden></div>
+<div class="toast" id="toast" hidden></div>
+<div class="modal" id="modal" hidden><div class="mbox" id="mbox"></div></div>
+
+<script>(()=>{'use strict';
+
+
+let lang='ru';
+const _0x1ca=(ru,en)=>lang==='en'?en:ru;
+const _0x1b6=p=>Array.isArray(p)?p[lang==='en'?1:0]:p;
+function _0x1e6(){
+document.querySelectorAll('[data-en]').forEach(el=>{
+if(el.dataset.ru==null)el.dataset.ru=el.innerHTML;
+el.innerHTML=lang==='en'?el.dataset.en:el.dataset.ru;
+});
+document.querySelectorAll('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===lang));
+document.documentElement.lang=lang;
+document.title=_0x1ca('Симулятор ЦОД','Data Center Simulator');
+}
+
+const _0x1d4=8,_0x1b0=6,_0x1ba=_0x1d4*_0x1b0;
+const _0x1a2=12,_0x1b8=2,_0x1b5=30,_0x1c0=20000,_0x1a9=12,_0x1bf=40000,_0x1aa=90000,_0x1bd=80000;
+const _0x1b9={
+cpu:{n:['CPU-узел','CPU node'],s:['CPU','CPU'],price:50000,kw:1.2},
+sto:{n:['Хранилище СХД','Storage array'],s:['СХД','STOR'],price:40000,kw:.8},
+gpu:{n:['GPU-узел','GPU node'],s:['GPU','GPU'],price:140000,kw:3}
+};
+const _0x223=t=>_0x1b6(_0x1b9[t].s);
+const _0x1d1={cpu:450,sto:350,gpu:1800};
+const _0x1c9={
+dom:{n:['Отечественный','Domestic'],mult:1.3,delay:0,fail:.0001,def:.015,note:['Сразу со склада, на 30% дороже. Нужен для госзаказов.','Ships instantly, costs 30% more. Required for public-sector contracts.']},
+imp:{n:['Импорт','Import'],mult:1,delay:24,fail:.00008,def:.025,note:['Обычная цена, но доставка с растаможкой идёт сутки.','Regular price, but delivery and customs take a full day.']},
+used:{n:['Б/у','Used'],mult:.55,delay:0,fail:.003,def:.18,note:['Почти вдвое дешевле и сразу, но часто ломается.','Almost half price and instant, but breaks often.']}
+};
+const _0x1b4={
+miner:{tag:['Майнинг','Mining'],need:{cpu:[2,3]},mult:1,pen:0,rep:0,leave:48,term:[48,96],bonus:1,names:[['Ферма «Хэшрейт»','Студенческий стартап «Кубит»','Ферма «Блок-Сибирь»','Лаборатория вуза'],['Hashrate Farm','Qubit student startup','Block Siberia Farm','University lab']]},
+shop:{tag:['Ритейл','Retail'],need:{cpu:[2,3],sto:[1,2]},mult:1.25,pen:2500,rep:10,leave:24,term:[72,120],bonus:3,names:[['Маркет «Корзинка»','Магазин «ЗапчастьПро»','Доставка «Мигом»','Кинотеатр онлайн «Кадр»'],['Basket Market','PartsPro Store','Rush Delivery','Frame Streaming']]},
+ai:{tag:['ИИ-стартап','AI startup'],need:{gpu:[1,2],sto:[1,1]},mult:1.2,pen:6000,rep:20,res:'gpu',leave:16,term:[72,144],bonus:4,names:[['Нейросеть «Перо»','Стартап «Распознай»','Лаборатория «Синапс»'],['Quill AI','Recognize Startup','Synapse Lab']]},
+bank:{tag:['Банк','Bank'],need:{cpu:[3,4],sto:[2,3]},mult:1.6,pen:9000,rep:40,trust:25,res:'sec',req:'noused',leave:12,term:[96,168],bonus:6,names:[['Банк «Северный»','Финтех «Платёжка»','Банк «Волга-Кредит»'],['North Bank','PayFlow Fintech','Volga Credit Bank']]},
+gov:{tag:['Госсектор','Public sector'],need:{cpu:[4,5],sto:[3,4]},mult:2.1,pen:20000,rep:70,trust:40,res:'fstek',req:'dom',leave:8,term:[120,192],bonus:8,names:[['Реестр медкарт области','Портал услуг области','Архив кадастра'],['Regional Medical Registry','Regional Services Portal','Land Registry Archive']]}
+};
+const _0x1c1={noused:['Без б/у железа','No used hardware'],dom:['Только отечественное железо','Domestic hardware only']};
+const _0x1c2=[
+{id:'aisle',n:['Горячие и холодные коридоры','Hot and cold aisles'],d:['Кондиционеры охлаждают на 30% больше.','Cooling units handle 30% more load.'],cost:60000,time:24,req:[]},
+{id:'pwr2',n:['Щит нового поколения','Next-gen power panel'],d:['Каждый электрощит даёт 24 кВт вместо 16.','Each power panel gives 24 kW instead of 16.'],cost:90000,time:24,req:[]},
+{id:'dcim',n:['Мониторинг DCIM','DCIM monitoring'],d:['Поломки серверов случаются вдвое реже.','Servers break down half as often.'],cost:100000,time:30,req:[]},
+{id:'qa',n:['Стенд входного контроля','Incoming inspection bench'],d:['Каждый новый сервер проверяется при покупке: скрытый брак находится в 85% случаев.','Every new server is tested on purchase: hidden defects are caught 85% of the time.'],cost:70000,time:24,req:[]},
+{id:'free',n:['Фрикулинг','Free cooling'],d:['Кондиционер ест 2 кВт вместо 3, PUE ниже.','Cooling units draw 2 kW instead of 3, lower PUE.'],cost:120000,time:36,req:['aisle']},
+{id:'hd',n:['Стойки высокой плотности','High-density racks'],d:['6 слотов в каждой стойке вместо 4.','6 slots per rack instead of 4.'],cost:180000,time:48,req:['pwr2']},
+{id:'gpu',n:['GPU-узлы','GPU nodes'],d:['Открывает GPU-сервера и заказы ИИ-стартапов.','Unlocks GPU servers and AI startup contracts.'],cost:200000,time:48,req:['dcim']},
+{id:'sec',n:['Аттестация ИБ','Security certification'],d:['Открывает заказы банков.','Unlocks bank contracts.'],cost:150000,time:36,req:['dcim']},
+{id:'fstek',n:['Лицензия ФСТЭК','Government security license'],d:['Открывает госзаказы.','Unlocks public-sector contracts.'],cost:300000,time:72,req:['sec']}
+];
+const _0x1c3=Object.fromEntries(_0x1c2.map(r=>[r.id,r]));
+const _0x1a8=['#7aa2ff','#c792ea','#5fd3b5','#f28fad','#e6c86e','#9ad15b','#ff9e64','#56c6e6'];
+const _0x1ce=[
+{id:'rack',n:['Стойка','Rack'],price:()=>_0x1bf},
+{id:'crac',n:['Кондиционер','Cooling unit'],price:()=>Math.round(_0x1aa*(_0x21d('coolsale')?.7:1)/1000)*1000},
+{id:'pwr',n:['Электрощит','Power panel'],price:()=>_0x1bd},
+{sep:1},
+{id:'cpu',n:['CPU','CPU'],mod:1,price:()=>_0x21f('cpu')},
+{id:'sto',n:['СХД','Storage'],mod:1,price:()=>_0x21f('sto')},
+{id:'gpu',n:['GPU','GPU'],mod:1,price:()=>_0x21f('gpu'),lock:()=>!_0x1be('gpu')},
+{sep:1},
+{id:'look',n:['Осмотр','Inspect']},
+{id:'sell',n:['Демонтаж','Dismantle']}
+];
+const _0x1cf=_0x1ce.filter(t=>!t.sep);
+const _0x1af=[
+{t:['Поставь стойку с серверами и кондиционер рядом','Place a rack with servers and a cooling unit next to it'],f:()=>_0x1c6.grid.some((c,i)=>_0x212(c)&&c.mods.some(Boolean)&&_0x1c6.grid.some((d,j)=>d&&d.t==='crac'&&_0x224(i,j)))},
+{t:['Возьми первый заказ','Take your first contract'],f:()=>_0x1c6.contracts.length>0},
+{t:['Доведи контракт до конца срока','Finish a contract term'],f:()=>_0x1c6.stats.completed>0},
+{t:['Запусти первое исследование','Start your first research'],f:()=>!!_0x1c6.research.active||Object.keys(_0x1c6.research.done).length>0},
+{t:['Накопи 1 000 000 ₽','Save up $1,000,000'],f:()=>_0x1c6.money>=1e6},
+{t:['Заключи контракт с ИИ-стартапом или банком','Sign an AI startup or a bank'],f:()=>_0x1c6.contracts.some(k=>k.kind==='ai'||k.kind==='bank')},
+{t:['Получи госконтракт','Win a public-sector contract'],f:()=>_0x1c6.contracts.some(k=>k.kind==='gov')},
+{t:['Попади в хвалебную статью','Get featured in a positive article'],f:()=>!!_0x1c6.stats.praised},
+{t:['Выполни поручение мэрии','Complete a city hall request'],f:()=>!!_0x1c6.stats.tasks}
+];
+
+const _0x1a0=s=>document.querySelector(s);
+const _0x203=n=>lang==='en'?(n<0?'−$':'$')+Math.abs(Math.round(n)).toLocaleString('en-US'):Math.round(n).toLocaleString('ru-RU')+' ₽';
+const _0x213=n=>lang==='en'?(n>=1e6?'$'+(n/1e6).toFixed(1)+'M':'$'+Math.round(n/1000)+'k'):(n>=1e6?(n/1e6).toLocaleString('ru-RU',{maximumFractionDigits:1})+' млн':Math.round(n/1000)+' тыс');
+const kw=n=>(+n).toLocaleString(lang==='en'?'en-US':'ru-RU')+_0x1ca(' кВт',' kW');
+const _0x20e=n=>n+_0x1ca(' ч','h');
+const _0x253=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const _0x239=a=>a[Math.floor(Math.random()*a.length)];
+const _0x273=i=>[i%_0x1d4,Math.floor(i/_0x1d4)];
+const _0x224=(a,b)=>{const[ax,ay]=_0x273(a),[bx,by]=_0x273(b);return a!==b&&Math.abs(ax-bx)<=1&&Math.abs(ay-by)<=1};
+const _0x212=c=>!!c&&c.t==='rack';
+const _0x1e7=m=>m.arrive<=_0x1c6.tick;
+const _0x1be=id=>!!_0x1c6.research.done[id];
+const _0x25e=()=>_0x1be('hd')?6:4;
+const _0x23f=()=>_0x1be('pwr2')?24:16;
+const _0x1fa=()=>_0x1be('free')?2:3;
+const _0x1f7=()=>_0x1a9*(_0x1be('aisle')?1.3:1)*_0x1f8();
+const _0x21f=t=>Math.round(_0x1b9[t].price*_0x1c9[sup].mult*(sup==='imp'&&_0x21d('usd')?1.2:1)/1000)*1000;
+const _0x221=(c,m)=>!!m&&_0x1e7(m)&&!m.broken&&!c.over&&!c.nopower;
+const _0x1f2=t=>`${_0x1ca('День','Day')} ${Math.floor(t/24)+1} · ${String(t%24).padStart(2,'0')}:00`;
+const _0x227=o=>Array.isArray(o.name)?_0x1b6(o.name):typeof o.name==='string'?o.name:_0x1b6(_0x1b4[o.kind].names)[o.name];
+const _0x23b=s=>s.replace(/[«»]/g,'');
+const _0x225=need=>`<div class="chips">${Object.entries(need).map(([t,n])=>`<span class="chip ${t}">${_0x223(t)} ×${n}</span>`).join('')}</div>`;
+let _0x1c6=null,speed=0,_0x23d=1,_0x267=null,tool='rack',sup='imp',_0x257=null,_0x20d=null,_0x25c=false,tab='orders',_0x20f=false;
+let _0x1c8={speed:1,cool:false,anim:true,lang:null};
+
+function _0x226(withTutorial){
+_0x1c6={money:600000,rep:10,tick:8,grid:Array(_0x1ba).fill(null),contracts:[],offers:[],log:[],goals:_0x1af.map(()=>false),
+research:{done:{},active:null},stats:{completed:0},nextInspect:150,nextOffer:30,cid:1,dead:false,
+trust:50,media:10,fx:[],pend:[],news:[],evLast:{},cd:{},ev:null,nextEvent:72,
+press:{city:{rel:0,mem:[]},stack:{rel:0,mem:[]},volt:{rel:0,mem:[]}},flags:{},promise:null,inv:null,market:[],nextWorld:20,worldLast:{},hall:{mem:[]},task:null,taskOffer:null,nextTask:70,perk:false,
+lastNet:0,power:{cap:_0x1a2,used:_0x1b8,it:0},tut:withTutorial?0:-1};
+_0x1c6.offers=[_0x209('miner',{cpu:2}),_0x209('shop'),_0x209('miner')];
+_0x257=null;tool='rack';sup=withTutorial?'dom':'imp';_0x25c=_0x1c8.cool;tab='orders';
+log(_0x1ca('Участок получен, город выделил 12 кВт. Стройся!','Site acquired, the city grid gives you 12 kW. Start building!'),'ok');
+_0x263();
+}
+function _0x209(kind,fixed){
+if(!kind){
+const hm=(_0x1c6.media>=80?0:_0x1c6.media>=60?.5:1)*(_0x1c6.press?(_0x1c6.press.stack.rel>=30?1.5:_0x1c6.press.stack.rel<=-30?.7:1):1);
+const im=_0x21d('itpark')?2:1;
+const w=[['miner',3*(_0x21d('btc')?1.5:1)],['shop',(_0x1c6.rep>=10?3:1.5)*im],['ai',(_0x1be('gpu')?2.5:.5)*hm*im],['bank',(_0x1be('sec')?2.2:.5)*hm],['gov',(_0x1be('fstek')?2:.3)*hm]];
+let r=Math.random()*w.reduce((s,x)=>s+x[1],0);kind=w.find(x=>(r-=x[1])<0)[0];
+}
+const K=_0x1b4[kind],need=fixed||{};
+if(!fixed)for(const t in K.need)need[t]=_0x253(K.need[t][0],K.need[t][1]);
+const pay=Math.round(Object.entries(need).reduce((s,[t,n])=>s+n*_0x1d1[t],0)*K.mult*.6/50)*50;
+return {id:_0x1c6.cid++,kind,name:_0x253(0,K.names[0].length-1),need,pay,pen:K.pen,term:_0x253(K.term[0],K.term[1]),expires:_0x1c6.tick+_0x253(80,120)};
+}
+function log(msg,cls=''){_0x1c6.log.unshift({t:_0x1c6.tick,msg,cls});if(_0x1c6.log.length>50)_0x1c6.log.length=50;if(cls==='crit'){const n=document.getElementById('criticalNotice');if(n){n.textContent=msg;n.hidden=false;}}}
+function _0x263(){
+const g=_0x1c6.grid,cap=Math.max(0,_0x1a2+_0x20a())+_0x23f()*g.filter(c=>c&&c.t==='pwr').length;
+let used=_0x1b8,it=0;
+g.forEach(c=>{if(c&&c.t==='crac'){if(used+_0x1fa()<=cap){c.nopower=false;used+=_0x1fa()}else c.nopower=true}});
+g.forEach(c=>{
+if(!_0x212(c))return;
+const load=c.mods.reduce((s,m)=>s+(m&&_0x1e7(m)&&!m.broken?_0x1b9[m.type].kw:0),0);
+c.load=+load.toFixed(1);
+if(c.over||load===0){c.nopower=false;c.heat=0;return}
+if(used+load<=cap+1e-9){if(c.nopower)log(_0x1ca('Питание стойки восстановлено','Rack power restored'),'ok');c.nopower=false;used+=load;it+=load;c.heat=load}
+else{if(!c.nopower)log(_0x1ca('Не хватает мощности: стойка обесточена. Поставь электрощит.','Out of power: a rack lost power. Build a power panel.'),'crit');c.nopower=true;c.heat=0}
+});
+_0x1c6.power={cap,used:+used.toFixed(1),it:+it.toFixed(1)};
+g.forEach(c=>{if(_0x212(c))c.cool=0});
+g.forEach((c,i)=>{
+if(!c||c.t!=='crac'||c.nopower)return;
+const rs=[];g.forEach((d,j)=>{if(_0x212(d)&&d.heat>0&&_0x224(i,j))rs.push(d)});
+const tot=rs.reduce((s,d)=>s+d.heat,0);
+rs.forEach(d=>d.cool+=_0x1f7()*d.heat/tot);
+});
+}
+function _0x261(){
+if(!_0x1c6||_0x1c6.dead)return;
+if(_0x1c6.tut>=0)return;
+_0x1c6.tick++;
+_0x1c6.grid.forEach(c=>{if(_0x212(c))c.mods.forEach(m=>{if(m&&m.arrive===_0x1c6.tick&&m.sup==='imp')log(_0x1ca(`Импортный ${_0x223(m.type)} прошёл таможню и установлен`,`Imported ${_0x223(m.type)} cleared customs and was installed`),'ok')})});
+_0x263();
+const failMul=_0x1be('dcim')?.5:1;
+_0x1c6.grid.forEach(c=>{
+if(!_0x212(c))return;
+const target=c.heat>0?22+26*Math.max(0,1-c.cool/c.heat):22;
+c.temp+=(target-c.temp)*.2;
+if(c.heat>0&&c.temp>=45){c.over=true;_0x1c6.media+=4;press(_0x1c7,['В дата-центре на окраине перегрелся сервер','A server overheated at the local data center'],false,_0x1c6.press&&_0x1c6.press.city.rel<=-30?3:0,_0x1c6.press&&_0x1c6.press.city.rel<=-30?4:8);log(_0x1ca(`Перегрев ${Math.round(c.temp)}°: стойка аварийно отключилась`,`Overheat at ${Math.round(c.temp)}°: emergency rack shutdown`),'crit')}
+else if(c.over&&c.temp<34){c.over=false;log(_0x1ca('Стойка остыла и снова в работе','Rack cooled down and is back online'),'ok')}
+c.mods.forEach(m=>{if(m&&m.def&&_0x1e7(m)&&!m.broken&&_0x1c6.tick>=m.defAt)_0x1fc(m)});
+if(c.heat>0&&!c.over)c.mods.forEach(m=>{
+if(m&&_0x1e7(m)&&!m.broken&&Math.random()<_0x1c9[m.sup].fail*failMul+(c.temp>38?.0015:0)){m.broken=true;m.def=0;m.found=0;log(_0x1ca(`Сломался ${m.sup==='used'?'б/у ':''}${_0x223(m.type)}, нужен ремонт`,`A ${m.sup==='used'?'used ':''}${_0x223(m.type)} broke down, repair needed`),'crit')}
+});
+});
+_0x263();
+let inc=0,pen=0;
+for(const k of [..._0x1c6.contracts]){
+const K=_0x1b4[k.kind],tot=k.mods.length;
+const up=k.mods.filter(([i,s])=>{const c=_0x1c6.grid[i];return _0x212(c)&&_0x221(c,c.mods[s])}).length;
+if(up===tot){inc+=k.pay*(k.kind==='miner'&&_0x21d('btc')?1.4:1)*(k.kind!=='miner'&&_0x1c6.media>=60?.85:1);k.down=0;if(k.kind!=='miner')_0x1c6.rep+=.03}
+else{
+k.down++;
+if(k.kind==='miner')inc+=k.pay*up/tot;else{pen+=k.pen;_0x1c6.rep-=.25}
+if(k.down===1)log(_0x1ca(`${_0x227(k)}: простой, ${k.pen?'штраф '+_0x203(k.pen)+' в час':'платит меньше'}`,`${_0x227(k)}: downtime, ${k.pen?'fine '+_0x203(k.pen)+' per hour':'paying less'}`),'warn');
+if(k.down>=K.leave){_0x1c6.media+=6;_0x1c6.trust-=2;{const n=_0x228(k);press(_0x1a7,[`Клиент ${n[0]} расторг контракт после простоя`,`Client ${n[1]} walks out after downtime`],false)}_0x1ff(k,_0x1ca(`${_0x227(k)} расторг договор из-за простоя`,`${_0x227(k)} cancelled the contract over downtime`),8);continue}
+}
+if(_0x1c6.tick>=k.ends)_0x1f5(k);
+}
+const power=_0x1c6.power.used*_0x1b5*(_0x21d('tariff')?1.25:1);
+_0x1c6.lastNet=inc-pen-power;_0x1c6.money+=_0x1c6.lastNet;
+if(_0x1c6.research.active){
+const a=_0x1c6.research.active;a.left--;
+if(a.left<=0){_0x1c6.research.done[a.id]=true;_0x1c6.research.active=null;_0x22b(a.id);log(_0x1ca('Исследование готово: ','Research complete: ')+_0x1b6(_0x1c3[a.id].n),'ok')}
+}
+_0x1ef();
+_0x1c6.rep=Math.max(0,Math.min(100,_0x1c6.rep));
+_0x1c6.offers=_0x1c6.offers.filter(o=>o.expires>_0x1c6.tick);
+if(_0x1c6.tick>=_0x1c6.nextOffer&&_0x1c6.offers.length<4){_0x1c6.offers.push(_0x209());_0x1c6.nextOffer=_0x1c6.tick+Math.round(_0x253(22,45)*(_0x21d('itpark')?.5:1)*(_0x1c6.media>=100?2:1))}
+while(_0x1c6.offers.length<2)_0x1c6.offers.push(_0x209());
+if(_0x1c6.tick>=_0x1c6.nextInspect&&_0x1c6.grid.some(_0x212)){_0x210();_0x1c6.nextInspect=_0x1c6.tick+Math.round(_0x253(110,180)*(_0x1c6.media>60?.5:1)*(_0x1c6.trust<25?.66:1))}
+if(_0x1c6.money<-150000){_0x1c6.dead=true;log(_0x1ca('Банкротство','Bankrupt'),'crit');_0x25a(0);_0x25b()}
+_0x1e9();_0x244();
+if(_0x1c6.tick%6===0)_0x254();
+_0x215();
+}
+function _0x22b(id){
+if(id==='hd')_0x1c6.grid.forEach(c=>{if(_0x212(c))while(c.mods.length<6)c.mods.push(null)});
+_0x263();
+}
+function _0x210(){
+const type=_0x239(['rtn','energy','mchs']),racks=_0x1c6.grid.map((c,i)=>[c,i]).filter(([c])=>_0x212(c));
+let fail=false,name,why;
+if(type==='rtn'){name=_0x1ca('Ростехнадзор','Technical safety inspector');fail=racks.some(([c])=>c.temp>40);why=_0x1ca(`стойки горячее 40°, штраф ${_0x203(60000)}`,`racks above 40°, fine ${_0x203(60000)}`);if(fail)_0x1c6.money-=60000}
+if(type==='energy'){name=_0x1ca('Энергоаудит','Energy audit');const pue=_0x1c6.power.it?_0x1c6.power.used/_0x1c6.power.it:1;fail=_0x1c6.power.it>0&&pue>1.7;why=_0x1ca(`PUE ${pue.toFixed(2)} выше нормы 1,70, штраф ${_0x203(40000)}`,`PUE ${pue.toFixed(2)} above the 1.70 limit, fine ${_0x203(40000)}`);if(fail)_0x1c6.money-=40000}
+if(type==='mchs'){name=_0x1ca('Пожарный надзор','Fire safety');fail=racks.some(([c,i])=>!_0x1c6.grid.some((d,j)=>d&&d.t==='crac'&&!d.nopower&&_0x224(i,j))); why=_0x1ca(`есть рабочие стойки без кондиционера рядом, штраф ${_0x203(50000)}`,`running racks without a cooling unit nearby, fine ${_0x203(50000)}`);if(fail)_0x1c6.money-=50000}
+if(fail){_0x1c6.rep-=4;_0x1c6.media+=8;_0x1c6.trust-=4;press(_0x1a7,['Проверка нашла нарушения в местном ЦОД','Inspectors find violations at the local data center'],false);log(`${name}: ${_0x1ca('нарушение','violation')}, ${why}`,'crit')}else{_0x1c6.rep+=2;_0x1c6.trust+=1;press(_0x1a7,['Местный ЦОД прошёл проверку без замечаний','Local data center passes inspection'],true,-2);log(`${name}: ${_0x1ca('проверка пройдена, репутация +2','inspection passed, reputation +2')}`,'ok')}
+if(_0x1c6.task&&_0x1c6.task.id==='audit')_0x265(!fail);
+}
+function _0x204(k){k.mods.forEach(([i,s])=>{const c=_0x1c6.grid[i];if(_0x212(c)&&c.mods[s])c.mods[s].client=null});_0x1c6.contracts=_0x1c6.contracts.filter(x=>x!==k)}
+function _0x1ff(k,msg,repLoss){_0x204(k);_0x1c6.rep-=repLoss;log(msg+(repLoss?_0x1ca(`, репутация −${repLoss}`,`, reputation −${repLoss}`):''),'crit')}
+function _0x1f5(k){
+const K=_0x1b4[k.kind],bonus=k.pay*6;if(_0x1c6.task&&_0x1c6.task.cid===k.id)_0x1c6.task.done=true;_0x204(k);_0x1c6.money+=bonus;_0x1c6.rep+=K.bonus;_0x1c6.trust+=k.kind==='gov'?3:1;_0x1c6.stats.completed++;
+if(k.kind!=='miner'){const n=_0x228(k);press(_0x1a3,[`${n[0]}: «Местный ЦОД отработал без сбоев»`,`${n[1]}: “The local data center ran flawlessly”`],true,-3)}
+log(_0x1ca(`${_0x227(k)}: контракт выполнен! Бонус ${_0x203(bonus)}, репутация +${K.bonus}`,`${_0x227(k)}: contract complete! Bonus ${_0x203(bonus)}, reputation +${K.bonus}`),'ok');
+}
+function _0x205(kind){
+const req=_0x1b4[kind].req,out={cpu:[],sto:[],gpu:[]};
+_0x1c6.grid.forEach((c,i)=>{if(!_0x212(c))return;c.mods.forEach((m,s)=>{
+if(m&&_0x1e7(m)&&!m.broken&&m.client==null&&(req!=='noused'||m.sup!=='used')&&(req!=='dom'||m.sup==='dom'))out[m.type].push([i,s,_0x221(c,m)?1:0]);
+})});
+for(const t in out)out[t].sort((a,b)=>b[2]-a[2]);
+return out;
+}
+function _0x22a(o){
+const K=_0x1b4[o.kind];
+if(K.res&&!_0x1be(K.res))return{can:false,why:_0x1ca(`Нужно исследование «${_0x1b6(_0x1c3[K.res].n)}»`,`Requires research: ${_0x1b6(_0x1c3[K.res].n)}`),lock:true};
+if(!o.city&&_0x1c6.rep<K.rep)return{can:false,why:_0x1ca(`Нужна репутация ${K.rep}`,`Requires reputation ${K.rep}`),lock:true};
+if(K.trust&&_0x1c6.trust<K.trust)return{can:false,why:_0x1ca(`Нужно доверие города ${K.trust}`,`Requires city trust ${K.trust}`),lock:true};
+const f=_0x205(o.kind),miss=Object.entries(o.need).filter(([t,n])=>f[t].length<n).map(([t,n])=>`${_0x223(t)} ${n-f[t].length}`);
+if(miss.length)return{can:false,why:_0x1ca('Не хватает свободных: ','Missing free: ')+miss.join(', ')};
+return{can:true,why:_0x1ca('Взять заказ','Take contract')};
+}
+function _0x1de(id){
+const o=_0x1c6.offers.find(x=>x.id===id);if(!o||!_0x22a(o).can)return;
+const f=_0x205(o.kind),mods=[];
+for(const[t,n]of Object.entries(o.need))f[t].slice(0,n).forEach(([i,s])=>mods.push([i,s]));
+const k={id:o.id,kind:o.kind,name:o.name,city:o.city,need:o.need,pay:o.pay,pen:o.pen,mods,down:0,ends:_0x1c6.tick+o.term,term:o.term,color:_0x1a8[o.id%_0x1a8.length]};
+mods.forEach(([i,s])=>_0x1c6.grid[i].mods[s].client=k.id);
+_0x1c6.contracts.push(k);_0x1c6.offers=_0x1c6.offers.filter(x=>x!==o);
+log(_0x1ca(`Договор с «${_0x23b(_0x227(o))}» на ${o.term} ч: ${_0x203(o.pay)} в час`,`Signed ${_0x227(o)} for ${o.term}h: ${_0x203(o.pay)} per hour`),'ok');
+if(o.kind==='ai'||o.kind==='bank'||o.kind==='gov'){const n=_0x228(o);press(_0x1a3,[`${n[0]} переезжает в местный дата-центр`,`${n[1]} moves into a local data center`],true,-2)}
+_0x1e2();
+}
+function _0x260(id){
+const r=_0x1c3[id];if(!r||_0x1c6.research.active||_0x1be(id)||!r.req.every(_0x1be)||_0x1c6.money<r.cost)return;
+_0x1c6.money-=r.cost;_0x1c6.research.active={id,left:r.time};log(_0x1ca('Начато исследование: ','Research started: ')+_0x1b6(r.n));_0x1e2();
+}
+
+function _0x1e2(){_0x263();_0x1e9();_0x244();_0x254()}
+function _0x1f1(i){
+if(_0x1c6.dead)return;
+const c=_0x1c6.grid[i],TL=_0x1ce.find(t=>t.id===tool);
+if(!c){
+if(TL&&TL.mod){log(_0x1ca('Сначала поставь стойку, сервера ставятся в неё','Place a rack first, servers go inside it'),'warn');_0x244();return}
+if(!['rack','crac','pwr'].includes(tool)){_0x257=null;_0x252=null;_0x24f=null;_0x244();return}
+const p=TL.price();
+if(_0x1c6.money<p){log(_0x1ca(`Не хватает денег: нужно ${_0x203(p)}`,`Not enough money: you need ${_0x203(p)}`),'warn');_0x244();return}
+_0x1c6.money-=p;
+_0x1c6.grid[i]=tool==='rack'?{t:'rack',paid:p,mods:Array(_0x25e()).fill(null),temp:22,over:false,nopower:false,cool:0,heat:0,load:0}:{t:tool,paid:p,nopower:false};
+_0x257=i;_0x252=null;_0x24f=null;_0x1e2();return;
+}
+if(tool==='sell'){_0x258(i);return}
+if(TL&&TL.mod&&_0x212(c)){_0x211(i,tool);return}
+if(_0x257!==i){_0x252=null;_0x24f=null}
+_0x257=i;_0x244();
+}
+function _0x211(i,type){
+const c=_0x1c6.grid[i];if(!_0x212(c))return;
+if(type==='gpu'&&!_0x1be('gpu'))return;
+const s=c.mods.indexOf(null);
+if(s<0){log(_0x1ca('В стойке нет свободных слотов','No free slots in this rack'),'warn');_0x257=i;_0x244();return}
+const p=_0x21f(type);
+if(_0x1c6.money<p){log(_0x1ca(`Не хватает денег: нужно ${_0x203(p)}`,`Not enough money: you need ${_0x203(p)}`),'warn');_0x244();return}
+_0x1c6.money-=p;const m=c.mods[s]={type,sup,arrive:_0x1c6.tick+_0x1c9[sup].delay,broken:false,client:null,paid:p};
+if(Math.random()<_0x1fb(sup)){m.def=1;m.defAt=m.arrive+_0x253(18,90)}
+if(_0x1be('qa')){m.tested=1;if(m.def&&Math.random()<.85){m.found=1;log(_0x1ca(`Стенд входного контроля нашёл брак в новом ${_0x223(type)}. Его можно вернуть поставщику.`,`The inspection bench found a defect in the new ${_0x223(type)}. You can return it to the supplier.`),'warn')}}
+if(_0x1c9[sup].delay)log(_0x1ca(`Импортный ${_0x223(type)} заказан, привезут через ${_0x1c9[sup].delay} ч`,`Imported ${_0x223(type)} ordered, arrives in ${_0x1c9[sup].delay}h`));
+_0x257=i;_0x1e2();
+}
+function _0x243(i,s,quiet){
+const c=_0x1c6.grid[i],m=c&&c.mods[s];if(!m)return 0;
+if(m.client!=null){const k=_0x1c6.contracts.find(x=>x.id===m.client);if(k)_0x1ff(k,_0x1ca(`Сервер клиента «${_0x23b(_0x227(k))}» сняли, договор расторгнут`,`A server of ${_0x227(k)} was removed, contract cancelled`),5)}
+const back=Math.round(m.paid*.4/1000)*1000;_0x1c6.money+=back;c.mods[s]=null;
+if(!quiet){log(_0x1ca(`${_0x223(m.type)} продан за ${_0x203(back)}`,`${_0x223(m.type)} sold for ${_0x203(back)}`));_0x1e2()}
+return back;
+}
+function _0x258(i){
+const c=_0x1c6.grid[i];if(!c)return;
+let back=0;if(_0x212(c))c.mods.forEach((m,s)=>{back+=_0x243(i,s,true)});
+const own=Math.round(c.paid*.4/1000)*1000;back+=own;_0x1c6.money+=own;
+_0x1c6.grid[i]=null;if(_0x257===i){_0x257=null;_0x252=null;_0x24f=null}log(_0x1ca(`Оборудование демонтировано, возврат ${_0x203(back)}`,`Equipment dismantled, refund ${_0x203(back)}`));_0x1e2();
+}
+function _0x24c(i,s){
+const c=_0x1c6.grid[i],m=c&&c.mods[s];if(!m||!m.broken)return;
+const cost=m.warranty?0:_0x1c0;if(_0x1c6.money<cost)return;
+_0x1c6.money-=cost;m.broken=false;m.def=0;m.found=0;
+log(m.warranty?_0x1ca(`${_0x223(m.type)} починили по гарантии бесплатно`,`${_0x223(m.type)} repaired under warranty for free`):_0x1ca(`${_0x223(m.type)} отремонтирован`,`${_0x223(m.type)} repaired`),'ok');
+m.warranty=false;_0x1e2();
+}
+const _0x1cd=5000;
+const _0x1fb=sp=>_0x1c9[sp].def*(_0x21d('badbatch')?2:1);
+const _0x250=m=>m.sup==='used'?Math.round(m.paid*.5/1000)*1000:m.paid;
+function _0x266(i,s){
+const c=_0x1c6.grid[i],m=c&&c.mods[s];if(!m||m.tested||m.broken||m.found||!_0x1e7(m)||_0x1c6.money<_0x1cd)return;
+_0x1c6.money-=_0x1cd;m.tested=1;
+if(m.def&&Math.random()<.85){m.found=1;log(_0x1ca(`Проверка нашла скрытый брак в ${_0x223(m.type)}. Верни его поставщику, пока он не сломался.`,`The test found a hidden defect in a ${_0x223(m.type)}. Return it to the supplier before it fails.`),'warn')}
+else log(_0x1ca(`Проверка ${_0x223(m.type)}: ничего не найдено`,`${_0x223(m.type)} test: nothing found`),'ok');
+_0x1e2();
+}
+function _0x251(i,s){
+const c=_0x1c6.grid[i],m=c&&c.mods[s];if(!m||!m.found)return;
+if(m.client!=null){const k=_0x1c6.contracts.find(x=>x.id===m.client);if(k)_0x1ff(k,_0x1ca(`Сервер клиента «${_0x23b(_0x227(k))}» вернули поставщику, договор расторгнут`,`A server of ${_0x227(k)} went back to the supplier, contract cancelled`),5)}
+const back=_0x250(m);_0x1c6.money+=back;c.mods[s]=null;
+log(_0x1ca(`Бракованный ${_0x223(m.type)} вернули поставщику, возврат ${_0x203(back)}`,`Defective ${_0x223(m.type)} returned to the supplier, refund ${_0x203(back)}`),'ok');_0x1e2();
+}
+function _0x1fc(m){
+m.def=0;m.found=0;m.broken=true;m.warranty=m.sup!=='used';_0x1c6.stats.defects=(_0x1c6.stats.defects||0)+1;
+log(_0x1ca(`Скрытый брак: ${m.sup==='used'?'б/у ':''}${_0x223(m.type)} отказал${m.warranty?'. Ремонт по гарантии бесплатный.':'. На б/у гарантии нет.'}`,`Hidden defect: a ${m.sup==='used'?'used ':''}${_0x223(m.type)} failed${m.warranty?'. Warranty repair is free.':'. Used hardware has no warranty.'}`),'crit');
+const k=m.client!=null&&_0x1c6.contracts.find(x=>x.id===m.client);
+if(k&&k.kind!=='miner'&&k.kind!=='shop')press(_0x1a3,['Сбой у клиента местного ЦОД: виноват брак поставщика','Outage at a local data center client: a supplier defect is to blame'],false,3,12);
+}
+function _0x1e9(){_0x1af.forEach((g,i)=>{if(!_0x1c6.goals[i]&&g.f()){_0x1c6.goals[i]=true;log(_0x1ca('Цель выполнена: ','Goal complete: ')+_0x1b6(g.t),'ok')}})}
+
+const _0x1f0=v=>Math.max(0,Math.min(100,v));
+function _0x207(kind){return (_0x1c6&&_0x1c6.fx||[]).filter(f=>f.kind===kind&&f.until>_0x1c6.tick)}
+function _0x20a(){return _0x207('grid').reduce((s,f)=>s+f.val,0)+(_0x1c6&&_0x1c6.perk?4:0)}
+function _0x1f8(){return _0x207('cool').reduce((m,f)=>m*f.val,1)}
+const _0x1e3=()=>!_0x1c6.grid.some(c=>_0x212(c)&&(c.over||c.nopower||c.mods.some(m=>m&&m.broken)));
+const _0x20c=()=>Math.max(22,..._0x1c6.grid.filter(c=>_0x212(c)&&c.load>0).map(c=>c.temp));
+const _0x240=()=>_0x1c6.grid.filter(_0x212).length;
+const _0x1f9=()=>_0x1c6.grid.filter(c=>c&&c.t==='crac').length;
+const _0x23e=()=>_0x1c6.power.it?_0x1c6.power.used/_0x1c6.power.it:1;
+const _0x1ad={
+night:{kind:'cool',val:.75,hours:24,n:['Ночной режим кондиционеров','Cooling night mode']},
+heat:{kind:'cool',val:.8,hours:36,n:['Аномальная жара','Heat wave']},
+peak:{kind:'grid',val:-8,hours:12,n:['Ограничение от мэрии','City power limit']},
+blackout:{kind:'grid',val:-8,hours:6,n:['Авария на подстанции','Substation failure']},
+permit:{kind:'grid',val:-6,hours:48,n:['Урезанные техусловия','Reduced power permit']}
+};
+function _0x208(f){
+if(f.kind==='cool'){const p=Math.round((1-f.val)*100);return _0x1ca(`${_0x1b6(f.n)}: охлаждение −${p}%`,`${_0x1b6(f.n)}: cooling −${p}%`)}
+return _0x1ca(`${_0x1b6(f.n)}: сеть −${Math.abs(f.val)} кВт`,`${_0x1b6(f.n)}: grid −${Math.abs(f.val)} kW`);
+}
+const _0x1a5={media:['СМИ','Media'],city:['Мэрия','City hall'],people:['Жители','Residents'],crisis:['ЧП','Emergency'],good:['Возможность','Opportunity']};
+const _0x1c4={
+hall:['Риск: если в зале есть поломки или перегрев, это заметят','Risky: broken or overheating racks will be noticed'],
+lie:['Риск: правда может всплыть позже','Risky: the truth may come out later'],
+coin:['Риск: 50 на 50','Risky: a coin flip']
+};
+const _0x1ab=[
+{id:'intro',g:1,out:'city',cat:'media',w:8,cool:99999,cond:()=>_0x1c6.tick>=30,
+src:['Портал «Правда»','The Truth portal'],
+title:['О вас впервые написали','You made the news'],
+text:['Городской портал заметил новый дата-центр на окраине и просит рассказать, что там происходит. От первого впечатления зависит, как пресса будет относиться к вам дальше.','The city portal noticed a new data center on the outskirts and asks what goes on inside. First impressions shape how the press treats you from now on.'],
+h:['На окраине открылся дата-центр','A data center opens on the outskirts'],
+ch:[
+{t:['Пригласить журналиста в зал','Invite the reporter inside'],e:{},note:_0x1c4.hall,
+go:()=>_0x1e3()&&_0x20c()<=40?{e:{media:-8,rep:2,rel:{city:10}},r:['Журналист ушёл под впечатлением, репортаж вышел тёплым.','The reporter left impressed and the story came out warm.'],h:['Как устроен новый дата-центр: репортаж изнутри','Inside the new data center: a report']}:{e:{media:8,rel:{city:-5}},r:['Журналист заметил проблемы в зале и описал их во всех подробностях.','The reporter noticed problems in the hall and described them in detail.'],h:['Новый дата-центр: гул, жара и аварийные лампочки','The new data center: noise, heat and warning lights'],bad:1}},
+{t:['Дать короткий комментарий','Give a short comment'],e:{media:-3,rep:1,rel:{city:3}},r:['Комментарий вышел нейтральным, пресса запомнила вас открытыми.','The comment came out neutral and the press remembers you as open.']},
+{t:['Не отвечать','Do not reply'],e:{media:5,rel:{city:-10},mem:['city',['Не ответили на первую статью','Ignored the first article']]},r:['Заметка вышла с пометкой «владельцы не ответили». Пресса насторожилась.','The note ran with “the owners did not reply”. The press is wary now.'],bad:1}
+]},
+{id:'mayor',cat:'city',w:6,cool:99999,cond:()=>_0x1c6.tick>=45,
+src:['Мэрия','City hall'],
+title:['Знакомство с мэрией','Meeting city hall'],
+text:['Олег Ступин, новый заместитель мэра по цифровому развитию, хочет познакомиться и спрашивает, чем ваш дата-центр полезен городу.','Oleg Stupin, the new deputy mayor for digital affairs, wants to meet you and asks how your data center helps the city.'],
+h:['Мэрия присматривается к новому дата-центру','City hall takes a look at the new data center'],
+ch:[
+{t:['Пообещать помогать городу','Promise to help the city'],e:{trust:6,hmem:['Пообещали помогать городу','Promised to help the city']},r:['Олег Ступин доволен и обещал не забыть о вас. Скоро мэрия начнёт присылать поручения.','Oleg Stupin is pleased and promises to remember you. City hall will start sending requests soon.']},
+{t:['Пригласить в машинный зал','Invite them into the hall'],e:{},note:_0x1c4.hall,
+go:()=>_0x1e3()&&_0x20c()<=40?{e:{trust:10,hmem:['Показали образцовый зал','Showed off a tidy hall']},r:['Чистый зал и мигающие огоньки произвели впечатление.','A tidy hall and blinking lights made a great impression.']}:{e:{trust:-3,media:4},r:['Гость заметил проблемы в зале и ушёл задумчивым.','The guest noticed problems in the hall and left thoughtful.'],bad:1}},
+{t:['Сослаться на занятость','Say you are too busy'],e:{trust:-4,hmem:['Отказались от знакомства','Turned down the first meeting']},r:['В мэрии решили, что вы зазнались.','City hall decided you think too much of yourself.']}
+]},
+{id:'suspicion',out:'city',cat:'media',w:1.4,cond:()=>_0x1c6.media>=20||_0x240()>=4,
+src:['Портал «Правда»','The Truth portal'],
+title:['Журналисты задают вопросы','Reporters are asking questions'],
+text:['Портал пишет, что ваш дата-центр «съедает электричество целого района», и ждёт комментарий до вечера.','A local portal claims your data center “eats the power of a whole district” and wants a comment by tonight.'],
+h:['«Цифровой гигант» на окраине: куда уходит электричество?','“Digital giant” on the outskirts: where does the power go?'],
+ch:[
+{t:['Дать открытое интервью','Give an open interview'],e:{},note:_0x1c4.hall,
+go:()=>_0x1e3()?{e:{media:-15,rep:2,rel:{city:8}},r:['Интервью прошло отлично: читатели увидели аккуратный зал и честного инженера.','The interview went great: readers saw a tidy hall and an honest engineer.'],h:['Инженер ЦОД ответил на все вопросы','Data center engineer answers every question']}:{e:{media:10,rep:-2,rel:{city:-6}},r:['Журналист заметил неработающую стойку, и заголовок вышел злым.','The reporter spotted a dead rack, and the headline came out nasty.'],bad:1}},
+{t:['Разослать пресс-релиз','Send a press release'],e:{money:-30000,media:-8},r:['Сухой пресс-релиз немного успокоил редакцию.','A dry press release calmed the editors a little.']},
+{t:['Промолчать','Stay silent'],e:{media:12,rep:-1,rel:{city:-10},mem:['city',['Промолчали в ответ на вопросы','Stayed silent when asked']]},r:['Статья вышла с пометкой «компания отказалась от комментариев».','The article ran with “the company declined to comment”.']}
+]},
+{id:'noise',cat:'people',w:1.2,cool:120,cond:()=>_0x229()>=3,
+src:['Чат жильцов «Северный квартал»','Northern Block residents chat'],
+title:['Жильцы жалуются на шум','Residents complain about noise'],
+text:['Кондиционеры гудят всю ночь, и жильцы соседних домов собирают подписи против вашего ЦОД.','Your cooling units hum all night, and the neighbours are collecting signatures against your data center.'],
+h:['Жильцы против гула серверов','Residents vs. server hum'],
+ch:[
+{t:['Поставить шумозащитные экраны','Install noise barriers'],e:{money:-60000,trust:6,flag:'barrier'},r:['Экраны поставили, во дворах стало тише.','The barriers are up and the yards are quieter.']},
+{t:['Ночной режим кондиционеров на сутки','Night mode for cooling for a day'],e:{trust:3,fx:'night'},r:['Кондиционеры работают тише, но и охлаждают хуже. Следи за температурой.','Cooling is quieter but weaker for a day. Watch the temperatures.']},
+{t:['Ответить отпиской','Send a form reply'],e:{trust:-8,media:5},r:['Жильцы выложили вашу отписку в соцсети.','The residents posted your form reply online.']}
+]},
+{id:'peak',cat:'city',w:1,cond:()=>_0x1c6.power.used>=20,
+src:['Мэрия, департамент энергетики','City hall, energy department'],
+title:['Мэрия просит снизить нагрузку','City hall asks you to cut load'],
+text:['Сеть района на пике. Мэрия просит на 12 часов урезать потребление, чтобы не отключать больницу и школы.','The district grid is at its peak. City hall asks you to cut usage for 12 hours so the hospital and schools stay powered.'],
+h:['Город просит крупных потребителей поберечь сеть','The city asks big consumers to spare the grid'],
+ch:[
+{t:['Согласиться','Agree'],e:{trust:10,fx:'peak',hmem:['Помогли городу в пик нагрузки','Helped the city at peak load']},r:['Мэрия благодарит. Проверь, хватает ли теперь мощности стойкам.','City hall thanks you. Check that your racks still have enough power.']},
+{t:['Перейти на свои дизель-генераторы','Switch to your own diesel generators'],e:{money:-50000,trust:6},r:['Генераторы отработали пик, город даже не забыл.','The generators covered the peak and the city never noticed.']},
+{t:['Отказать','Refuse'],e:{trust:-10,media:6,hmem:['Отказались снизить нагрузку','Refused to cut load']},r:['Мэрия запомнила отказ, а журналисты узнали о нём первыми.','City hall will remember this, and the press heard about it first.'],h:['ЦОД отказался делиться электричеством с городом','Data center refuses to share power with the city']}
+]},
+{id:'heat',only:1,cat:'crisis',w:.8,cond:()=>_0x1c6.tick>=40&&_0x1f9()>0,
+src:['Гидрометцентр','Weather service'],
+title:['Аномальная жара','Heat wave'],
+text:['Ближайшие полтора дня на улице +38°. Кондиционеры будут охлаждать на 20% хуже.','It will be +38° outside for the next day and a half. Cooling units lose 20% of their power.'],
+h:['Жара бьёт рекорды','Heat wave breaks records'],
+ch:[
+{t:['Арендовать мобильные чиллеры','Rent mobile chillers'],e:{money:-70000},r:['Чиллеры привезли вовремя, жара не страшна.','The chillers arrived in time and the heat is no threat.']},
+{t:['Переждать','Ride it out'],e:{fx:'heat'},r:['Держись: следующие 36 часов кондиционеры слабее.','Hold on: cooling is weaker for the next 36 hours.']}
+]},
+{id:'blackout',only:1,cat:'crisis',w:.6,cond:()=>_0x1c6.tick>=70,
+src:['Городские электросети','City power grid'],
+title:['Авария на подстанции','Substation failure'],
+text:['На районной подстанции пожар. Следующие 6 часов город даст только 4 кВт вместо 12.','A fire at the district substation. For the next 6 hours the city grid gives only 4 kW instead of 12.'],
+h:['Пол-района без света после аварии','Half the district in the dark after a failure'],
+ch:[
+{t:['Запустить аварийные генераторы','Start emergency generators'],e:{money:-40000},r:['Генераторы взяли нагрузку на себя, зал работает.','The generators took over and the hall keeps running.']},
+{t:['Терпеть','Endure it'],e:{fx:'blackout'},r:['Часть стоек может остаться без питания. Следи за контрактами.','Some racks may lose power. Keep an eye on your contracts.']}
+]},
+{id:'crypto',out:'volt',cat:'media',w:1.2,cond:()=>_0x1c6.contracts.some(k=>k.kind==='miner'),
+src:['Телеграм-канал «Бизнес без воды»','“Business, No Fluff” Telegram channel'],
+title:['Слухи о запрете майнинга','Rumours of a mining ban'],
+text:['Говорят, майнинг в городе скоро запретят. Журналисты спрашивают, держите ли вы у себя майнеров.','Rumour says crypto mining will soon be banned in the city. Reporters ask whether you host miners.'],
+h:['Майнингу в городе конец?','The end of mining in town?'],
+ch:[
+{t:['Расторгнуть контракты с майнерами','Cancel the mining contracts'],e:{media:-10,rep:2,cancelMiners:1,rel:{volt:10}},r:['Майнеры ушли без скандала. Город это оценил.','The miners left quietly. The city appreciated it.']},
+{t:['Честно признать','Admit it honestly'],e:{media:12,rel:{volt:6}},r:['Вы ответили честно. Тема горячая, внимания стало больше.','You answered honestly. It is a hot topic and attention went up.']},
+{t:['Заявить, что майнеров нет','Claim you host no miners'],e:{media:-5,later:{id:'exposed',p:.5,min:24,max:72},flag:'lied',mem:['volt',['Заявили, что майнеров нет','Claimed you host no miners']]},note:_0x1c4.lie,r:['Пока поверили. Но правда обычно всплывает.','They believed you for now. But the truth tends to come out.']}
+]},
+{id:'exposed',out:'volt',cat:'media',only:1,cond:()=>false,
+src:['Телеграм-канал «Бизнес без воды»','“Business, No Fluff” Telegram channel'],
+title:['Ложь раскрыта','Your lie is exposed'],
+text:['Канал опубликовал фото ваших майнинговых стоек рядом с вашим заявлением «майнеров нет».','The channel posted photos of your mining racks right next to your “we host no miners” statement.'],
+h:['ЦОД пойман на лжи о майнинге','Data center caught lying about miners'],
+ch:[
+{t:['Публично извиниться','Apologise publicly'],e:{media:15,rep:-5,rel:{volt:5},unflag:'lied'},r:['Извинения приняли холодно, но хотя бы честно.','The apology was received coldly, but at least it was honest.']},
+{t:['Свалить всё на подрядчика','Blame a contractor'],e:{media:25,rep:-8,rel:{volt:-20},unflag:'lied',mem:['volt',['Свалили вину на подрядчика','Blamed a contractor']]},r:['Никто не поверил. Стало только хуже.','Nobody believed it. It only made things worse.'],bad:1}
+]},
+{id:'tour',g:1,out:'city',cat:'people',w:1,cond:()=>_0x240()>=2,
+src:['Школа №37','School No. 37'],
+title:['Экскурсия для школьников','School field trip'],
+text:['Учительница информатики просит провести экскурсию по залу для 8-го класса.','The computer science teacher asks for a tour of the hall for her 8th graders.'],
+h:['Школьники побывали в настоящем дата-центре','Students visit a real data center'],
+ch:[
+{t:['Провести экскурсию','Host the tour'],e:{},note:_0x1c4.hall,
+go:()=>_0x1e3()&&_0x20c()<=40?{e:{media:-5,rep:3,rel:{city:5}},r:['Дети в восторге, родители пишут благодарности.','The kids loved it and parents are sending thank-you notes.']}:{e:{media:8},r:['Дети сняли видео раскалённой стойки, и ролик разлетелся по соцсетям.','The kids filmed an overheating rack and the clip went viral.'],h:['Школьники сняли «горящий сервер»','Students film a “burning server”'],bad:1}},
+{t:['Вежливо отказать','Politely decline'],e:{},r:['Школа расстроилась, но поняла.','The school was disappointed but understood.']}
+]},
+{id:'leak',out:'city',cat:'media',w:1.5,cond:()=>_0x240()>=2&&!_0x1e3(),
+src:['Соцсети','Social media'],
+title:['Фото из зала утекло в сеть','A photo from the hall leaked'],
+text:['Кто-то из сотрудников выложил фото аварийной стойки с подписью «вот так у нас всё работает».','An employee posted a photo of a failed rack captioned “this is how everything works here”.'],
+h:['«Вот так у нас всё работает»','“This is how everything works here”'],
+ch:[
+{t:['Признать и пообещать 48 часов без аварий','Admit it and promise 48 hours without failures'],e:{media:-5,rep:-1,rel:{city:4},promise:'nofail'},r:['Честность оценили, но осадочек остался.','People valued the honesty, but a bad taste remains.']},
+{t:['Опровергнуть','Deny it'],e:{media:10,rel:{city:-8}},r:['Опровержение только привлекло внимание к фото.','The denial only drew more attention to the photo.'],bad:1},
+{t:['Заплатить блогеру за удаление','Pay a blogger to take it down'],e:{money:-40000},note:_0x1c4.coin,
+go:()=>Math.random()<.5?{e:{money:-40000,media:-10},r:['Пост удалён, история быстро забылась.','The post is gone and the story was quickly forgotten.']}:{e:{money:-40000,media:20,rel:{city:-10},mem:['city',['Пытались купить молчание блогера','Tried to buy a blogger’s silence']]},r:['Блогер взял деньги и выложил вашу переписку. Двойной позор.','The blogger took the money and posted your messages too. Double shame.'],h:['ЦОД пытался купить молчание блогера','Data center tried to buy a blogger’s silence'],bad:1}}
+]},
+{id:'grant',cat:'good',w:1,cool:200,cond:()=>_0x1c6.trust>=60,
+src:['Мэрия','City hall'],
+title:['Грант на цифровизацию','Digital city grant'],
+text:['Мэрия готова выдать грант на развитие, если вы будете хостить городской портал услуг.','City hall offers you a grant if you host the city services portal.'],
+h:['Мэрия выдала грант местному ЦОД','City hall grants funds to the local data center'],
+ch:[
+{t:['Принять грант','Accept the grant'],e:{money:150000,media:5},r:['Деньги пришли. Некоторые блогеры уже пишут о «дружбе с мэрией».','The money is in. Some bloggers already write about your “friendship with city hall”.']},
+{t:['Отказаться','Decline'],e:{rep:2},r:['Вы сохранили независимость.','You kept your independence.']}
+]},
+{id:'praise',g:1,out:'stack',cat:'good',w:1,cond:()=>_0x1c6.media<25&&_0x1c6.rep>=20&&_0x1c6.stats.completed>=1,
+src:['Портал «IT: сфера безопасности»','IT Security Sphere portal'],
+title:['О вас хотят написать','They want to feature you'],
+text:['Отраслевой портал хочет сделать материал о вашем ЦОД как о примере хорошей инженерии.','An industry portal wants to feature your data center as an example of good engineering.'],
+h:['Как построить дата-центр с нуля','How to build a data center from scratch'],
+ch:[
+{t:['Согласиться','Agree'],e:{},note:_0x1c4.hall,
+go:()=>_0x1e3()?(_0x1c6.stats.praised=1,{e:{rep:5,media:-10,rel:{stack:15}},r:['Статья вышла отличной, клиенты её читают.','The article came out great and clients are reading it.']}):{e:{rep:2,rel:{stack:3}},r:['Статья вышла, но с оговорками про ваши поломки.','The article ran, but with remarks about your failures.']}},
+{t:['Отказаться','Decline'],e:{rel:{stack:-3}},r:['Может, в следующий раз.','Maybe next time.']}
+]},
+{id:'permit',cat:'city',w:2,cool:120,cond:()=>_0x1c6.trust<=25,
+src:['Мэрия','City hall'],
+title:['Мэрия грозит урезать мощность','City hall threatens your power permit'],
+text:['Жалобы копятся. Мэрия намекает, что может пересмотреть вам техусловия на электричество.','Complaints are piling up. City hall hints it may revise your power permit.'],
+h:['Мэрия взялась за шумный ЦОД','City hall cracks down on the noisy data center'],
+ch:[
+{t:['Профинансировать ремонт парка','Fund a park renovation'],e:{money:-120000,trust:15},r:['Парк отремонтируют, а мэрия сменила гнев на милость.','The park will be renovated and city hall has softened.']},
+{t:['Встретиться с депутатом','Meet a city councillor'],e:{money:-30000,trust:6},r:['Разговор помог, но ненадолго.','The talk helped, but not for long.']},
+{t:['Проигнорировать','Ignore it'],e:{trust:-3,fx:'permit',hmem:['Проигнорировали предупреждение','Ignored a warning']},r:['Мэрия урезала вам 6 кВт на двое суток.','City hall cut your power by 6 kW for two days.'],bad:1}
+]},
+{id:'volt_probe',out:'volt',cat:'media',w:()=>(_0x1c6.press.volt.rel<=-30?2.4:1.2)*(_0x21d('btc')?1.5:1),cool:150,cond:()=>!_0x1c6.inv&&_0x1c6.tick>=60&&_0x26e().length>0,
+src:['Телеграм-канал «Бизнес без воды»','“Business, No Fluff” Telegram channel'],
+title:['Инсайдер начал расследование','Insider starts an investigation'],
+text:['Анонимный канал «Бизнес без воды» объявил расследование о вашем дата-центре: кто ваши клиенты, сколько вы платите за электричество и что скрываете. Автор пишет вам в личку и ждёт ответа.','The anonymous “Business, No Fluff” channel announced an investigation into your data center: who your clients are, what you pay for power and what you are hiding. The author messages you and waits for an answer.'],
+h:['«Бизнес без воды» берётся за местный ЦОД','“Business, No Fluff” takes on the local data center'],
+ch:[
+{t:['Показать счета и ответить на вопросы','Show the bills and answer questions'],e:{rel:{volt:6},inv:{soft:1}},r:['Инсайдер оценил открытость. Расследование продолжится, но тон будет мягче. У тебя есть пара дней, чтобы навести порядок.','Insider appreciated the openness. The investigation goes on, but softer. You have a couple of days to fix things.']},
+{t:['Не отвечать','Do not reply'],e:{rel:{volt:-5},inv:{}},r:['Инсайдер молча продолжает копать. Публикация выйдет через пару дней.','Insider keeps digging in silence. The story comes out in a couple of days.']},
+{t:['Пригрозить судом','Threaten to sue'],e:{media:8,rel:{volt:-15},inv:{},mem:['volt',['Угрожали судом','Threatened to sue']]},r:['Инсайдер выложил скриншот вашей угрозы. Подписчики в восторге, вы — нет.','Insider posted a screenshot of your threat. His readers loved it, you did not.'],bad:1}
+]},
+{id:'volt_publish',only:1,out:'volt',cat:'media',cond:()=>false,
+src:['Телеграм-канал «Бизнес без воды»','“Business, No Fluff” Telegram channel'],
+title:['Инсайдер публикует расследование','Insider publishes his investigation'],
+text:()=>{const a=_0x26e();return a.length?[`Инсайдер выложил материал о вашем ЦОД. Что он нашёл: ${a.map(x=>x[0]).join(', ')}.`,`Insider posted his story about your data center. What he found: ${a.map(x=>x[1]).join(', ')}.`]:['Инсайдер выложил материал о вашем ЦОД, но ничего серьёзного не нашёл.','Insider posted his story about your data center, but found nothing serious.']},
+h:['«Бизнес без воды»: что скрывает местный ЦОД','“Business, No Fluff”: what the local data center is hiding'],
+ch:[
+{t:['Опубликовать ответ','Publish a reply'],e:{},note:['Если Инсайдер что-то нашёл, ответ смягчит удар','If Insider found something, a reply softens the blow'],go:()=>_0x26f(true)},
+{t:['Промолчать','Stay silent'],e:{},note:['Если Инсайдер что-то нашёл, молчание сделает хуже','If Insider found something, silence makes it worse'],go:()=>_0x26f(false)}
+]},
+{id:'stack_review',out:'stack',cat:'media',w:1,cool:168,cond:()=>_0x1c6.tick>=72&&_0x240()>=3,
+src:['Портал «IT: сфера безопасности»','IT Security Sphere portal'],
+title:['Портал «IT: сфера безопасности» составляет рейтинг дата-центров','IT Security Sphere is ranking data centers'],
+text:['Портал «IT: сфера безопасности» готовит рейтинг дата-центров региона и просит доступ к вашим метрикам: PUE, аварии, загрузка. Оценивать будет редактор Артём Белов, а он известен придирчивостью.','The IT Security Sphere portal is ranking the region’s data centers and asks for your metrics: PUE, failures, load. Editor Artyom Belov will judge, and he is known for being picky.'],
+h:['Рейтинг дата-центров региона от портала «IT: сфера безопасности»','IT Security Sphere’s regional data center ranking'],
+ch:[
+{t:['Открыть метрики','Share the metrics'],e:{},note:['Риск: нужен PUE не выше 1,60 и зал без поломок','Risky: you need PUE at 1.60 or lower and no failures'],
+go:()=>_0x1e3()&&_0x1c6.power.it>0&&_0x23e()<=1.6?{e:{rep:4,media:-5,rel:{stack:15}},r:['Ваш ЦОД попал в тройку лучших. Белов назвал его «редким примером аккуратной инженерии».','Your data center made the top three. Belov called it “a rare example of tidy engineering”.'],h:['Местный ЦОД в тройке лучших по версии портала «IT: сфера безопасности»','Local data center makes IT Security Sphere’s top three']}:{e:{media:6,rel:{stack:-10}},r:['Цифры подвели: ваш ЦОД оказался в конце рейтинга.','The numbers let you down: your data center ended up near the bottom.'],h:['Местный ЦОД — в хвосте рейтинга портала «IT: сфера безопасности»','Local data center trails IT Security Sphere’s ranking'],bad:1}},
+{t:['Пообещать улучшить PUE и участвовать позже','Promise to improve PUE and join later'],e:{rel:{stack:2},promise:'pue'},r:['Белов дал вам три дня и обещал проверить, сдержите ли вы слово.','Belov gave you three days and will check whether you keep your word.']},
+{t:['Отказаться','Decline'],e:{rel:{stack:-8},mem:['stack',['Отказались участвовать в рейтинге','Refused to join the ranking']]},r:['Портал «IT: сфера безопасности» отметил, что ваш ЦОД отказался раскрывать данные.','IT Security Sphere noted that your data center refused to share its data.'],bad:1}
+]},
+{id:'exclusive',g:1,cat:'media',w:1,cool:120,cond:()=>_0x1c6.contracts.some(k=>k.kind==='bank'||k.kind==='ai'||k.kind==='gov'),
+src:['Редакции «Правды» и «IT: сфера безопасности»','The Truth and IT Security Sphere newsrooms'],
+title:['Два издания хотят эксклюзив','Two outlets want an exclusive'],
+text:['Слух о вашем крупном клиенте дошёл до прессы. И «Правда», и «IT: сфера безопасности» просят рассказать историю первыми. Кому отдать?','Word about your big client reached the press. Both The Truth and IT Security Sphere want the story first. Who gets it?'],
+h:['Крупный клиент выбрал местный дата-центр','A major client picks the local data center'],
+ch:[
+{t:['Эксклюзив для «Правды»','Exclusive for The Truth'],e:{media:-6,rel:{city:12,stack:-8}},r:['Ирина Ковалёва довольна, а в редакции «IT: сфера безопасности» обиделись.','Irina Kovaleva is pleased, while IT Security Sphere feels snubbed.']},
+{t:['Эксклюзив для портала «IT: сфера безопасности»','Exclusive for IT Security Sphere'],e:{rep:2,rel:{stack:12,city:-8}},r:['Белов написал подробный разбор, а портал «Правда» затаил обиду.','Belov wrote a detailed piece, while The Truth holds a grudge.']},
+{t:['Пресс-конференция для всех','Press conference for everyone'],e:{money:-20000,media:-3,rel:{city:3,stack:3}},r:['Никто не обижен, но и особой любви не случилось.','Nobody is offended, but nobody is thrilled either.']}
+]},
+{id:'scandal',cat:'media',only:1,cond:()=>false,
+src:['Федеральный телеканал','National TV channel'],
+title:['Скандал на федеральном ТВ','National TV scandal'],
+text:['Телеканал готовит сюжет «Цифровой монстр на окраине». Съёмочная группа уже у ворот.','A national channel is preparing a story called “Digital monster on the outskirts”. The crew is already at the gate.'],
+h:['«Цифровой монстр на окраине»','“Digital monster on the outskirts”'],
+ch:[
+{t:['Большая PR-кампания','Major PR campaign'],e:{money:-200000,media:-40},r:['Дорого, но сюжет вышел смазанным, а шум утих.','Expensive, but the story fell flat and the noise died down.']},
+{t:['Пустить съёмочную группу в зал','Let the crew into the hall'],e:{},note:['Риск: нужен порядок в зале и PUE не выше 1,70','Risky: the hall must be in order with PUE at 1.70 or lower'],
+go:()=>_0x1e3()&&_0x23e()<=1.7?{e:{media:-35,rep:5},r:['В эфир вышел сюжет про образцовый дата-центр. Скандал обернулся рекламой.','The story showed a model data center. The scandal turned into an ad.'],h:['Образцовый ЦОД: сюжет, который всех удивил','A model data center: the story that surprised everyone']}:{e:{media:10,rep:-10},r:['Камеры сняли всё: перегрев, поломки, гул. Хуже не придумать.','The cameras caught everything: overheating, failures, noise. It could not be worse.'],bad:1}},
+{t:['Отказаться от комментариев','Refuse to comment'],e:{rep:-8,media:-10},r:['Сюжет вышел. Через пару дней новости сменились.','The story aired. A few days later the news moved on.']}
+]}
+];
+const _0x1ac=Object.fromEntries(_0x1ab.map(e=>[e.id,e]));
+const _0x1a1=[
+{id:'sorry',n:['Публичные извинения','Public apology'],d:['Бесплатно. Давление СМИ −10, репутация −3. Перезарядка 48 ч.','Free. Media pressure −10, reputation −3. Cooldown 48h.'],cost:0,cd:48,
+go:()=>({e:{media:-10,rep:-3},r:['Вы публично извинились. Часть читателей это оценила.','You apologised publicly. Some readers appreciated it.']})},
+{id:'pr',n:['PR-кампания','PR campaign'],d:['Давление СМИ −20. Перезарядка 24 ч.','Media pressure −20. Cooldown 24h.'],cost:80000,cd:24,
+go:()=>({e:{media:-20},r:['PR-кампания запущена, тон публикаций стал мягче.','PR campaign launched, the coverage softened.']})},
+{id:'open',n:['День открытых дверей','Open day'],d:['Давление СМИ −8 и репутация +2, если в зале порядок. Если что-то сломано или перегрето, давление СМИ +12. Перезарядка 48 ч.','Media pressure −8 and reputation +2 if the hall is in order. If anything is broken or hot, media pressure +12. Cooldown 48h.'],cost:40000,cd:48,
+go:()=>_0x1e3()&&_0x20c()<=40?{e:{media:-8,rep:2},r:['Гости ушли под впечатлением и пишут добрые слова.','Visitors left impressed and are posting kind words.']}:{e:{media:12},r:['Гости увидели проблемы в зале, фото уже в соцсетях.','Visitors saw problems in the hall, photos are already online.'],bad:1}}
+];
+const _0x1a3=['Портал «IT: сфера безопасности»','IT Security Sphere portal'],_0x1a7=['Портал «Правда»','The Truth portal'],_0x1c7=['Соцсети','Social media'],_0x1d3=['Телеграм-канал «Бизнес без воды»','“Business, No Fluff” Telegram channel'];
+const _0x1bb={
+city:{n:['«Правда»','The Truth'],tag:['Городской портал','City portal'],who:['Журналист Ирина Ковалёва','Reporter Irina Kovaleva'],likes:['открытость и честные ответы','openness and straight answers'],hates:['молчание и отказы','silence and refusals'],perk:['Дружелюбный — мягче пишет об авариях. Враждебный — пишет о каждом перегреве.','Friendly: softer on outages. Hostile: reports every overheat.'],src:_0x1a7},
+stack:{n:['«IT: сфера безопасности»','IT Security Sphere'],tag:['IT-портал','IT portal'],who:['Редактор Артём Белов','Editor Artyom Belov'],likes:['хорошую инженерию: низкий PUE и работу без сбоев','good engineering: low PUE and no downtime'],hates:['поломки и отговорки','failures and excuses'],perk:['Дружелюбный — банки, ИИ и госсектор чаще присылают заказы. Враждебный — реже.','Friendly: banks, AI and the public sector send more offers. Hostile: fewer.'],src:_0x1a3},
+volt:{n:['«Бизнес без воды»','Business, No Fluff'],tag:['Телеграм-канал','Telegram channel'],who:['Анонимный автор «Инсайдер»','Anonymous author “Insider”'],likes:['хайп и чужие деньги','hype and other people’s money'],hates:['ложь, майнеров и тех, кто огрызается','lies, miners and anyone who talks back'],perk:['Дружелюбный — заранее предупреждает о проверках. Враждебный — чаще начинает расследования.','Friendly: tips you off before inspections. Hostile: starts investigations more often.'],src:_0x1d3}
+};
+const _0x1bc={
+nofail:{outlet:'city',hours:48,n:['48 часов без единой поломки и аварии','48 hours without a single failure']},
+pue:{outlet:'stack',hours:72,n:['PUE не выше 1,60 через 3 дня','PUE at 1.60 or lower within 3 days']}
+};
+const _0x206=x=>typeof x==='function'?x():x;
+const _0x242=r=>r<=-50?_0x1ca('Враждебно','Hostile'):r<=-15?_0x1ca('Насторожено','Wary'):r<15?_0x1ca('Нейтрально','Neutral'):r<50?_0x1ca('Лояльно','Friendly'):_0x1ca('Союзник','Ally');
+const _0x235=src=>src===_0x1a3?'stack':(src===_0x1a7||src===_0x1c7)?'city':src===_0x1d3?'volt':null;
+function _0x1e1(k,v){_0x1c6.press[k].rel=Math.max(-100,Math.min(100,_0x1c6.press[k].rel+v))}
+function _0x1e0(k,x){const m=_0x1c6.press[k].mem;m.unshift({t:_0x1c6.tick,x});if(m.length>4)m.length=4}
+function _0x26e(){
+const a=[];
+if(_0x1c6.contracts.some(k=>k.kind==='miner'))a.push(['майнеры среди клиентов','miners among your clients']);
+if(_0x1c6.flags&&_0x1c6.flags.lied)a.push(['ложь о майнерах','the lie about miners']);
+if(_0x1c6.power.it&&_0x23e()>1.7)a.push(['высокий PUE','high PUE']);
+return a;
+}
+function _0x26f(reply){
+const a=_0x26e(),soft=_0x1c6.inv&&_0x1c6.inv.soft;_0x1c6.inv=null;
+if(!a.length)return {e:{media:reply?-13:-10,rep:2,rel:{volt:10}},r:reply?['Инсайдер признал, что ничего не нашёл, а ваш спокойный ответ добавил очков.','Insider admitted he found nothing, and your calm reply earned extra points.']:['Инсайдер признал, что ничего не нашёл. История быстро забылась.','Insider admitted he found nothing. The story was quickly forgotten.'],h:['Расследование «Бизнеса без воды» зашло в тупик','“Business, No Fluff” investigation comes up empty']};
+const base=soft?10:18;
+return {e:{media:reply?base-4:base+4,rep:-4,rel:{volt:reply?-2:-6},unflag:_0x1c6.flags.lied?'lied':0,mem:['volt',['Расследование нашло нарушения','The investigation found problems']]},r:reply?['Ответ немного смягчил удар, но факты есть факты.','Your reply softened the blow a little, but facts are facts.']:['Молчание выглядит как признание. Материал разошёлся по всем каналам.','Silence looks like a confession. The story spread everywhere.'],bad:1};
+}
+function _0x1ea(){
+const p=_0x1c6.promise;if(!p)return;
+let ok=null;
+if(p.id==='nofail'&&!_0x1e3())ok=false;
+else if(_0x1c6.tick>=p.until)ok=p.id==='nofail'?true:(_0x1c6.power.it>0&&_0x23e()<=1.6);
+if(ok===null)return;
+_0x1c6.promise=null;const P=_0x1bc[p.id],src=_0x1bb[p.outlet].src;
+if(ok){_0x1e1(p.outlet,15);_0x1e0(p.outlet,['Вы сдержали обещание','You kept your promise']);press(src,['Местный ЦОД сдержал слово','The local data center kept its word'],true,-10);log(_0x1ca('Обещание выполнено: ','Promise kept: ')+_0x1b6(P.n),'ok')}
+else{_0x1e1(p.outlet,-20);_0x1e0(p.outlet,['Вы нарушили обещание','You broke your promise']);press(src,['Обещания местного ЦОД ничего не стоят','The local data center’s promises mean nothing'],false,15);log(_0x1ca('Обещание нарушено: ','Promise broken: ')+_0x1b6(P.n),'crit')}
+}
+const _0x1b7={
+usd:{hours:72,good:false,n:['Импорт дороже на 20%','Imports cost 20% more']},
+btc:{hours:72,good:true,n:['Майнеры платят на 40% больше, Инсайдер активнее','Miners pay 40% more, Insider is more active']},
+tariff:{hours:72,good:false,n:['Электричество дороже на 25%','Power costs 25% more']},
+itpark:{hours:72,good:true,n:['Больше заказов от ИИ и магазинов','More offers from AI and shops']},
+coolsale:{hours:48,good:true,n:['Кондиционеры дешевле на 30%','Cooling units 30% cheaper']},
+badbatch:{hours:72,good:false,n:['Скрытого брака вдвое больше','Twice as many hidden defects']}
+};
+const _0x1d6=[
+{o:'city',h:['В парке у реки открыли новый каток','A new ice rink opens in the riverside park']},
+{o:'city',h:['Мэрия обещает отремонтировать дороги к весне','City hall promises to fix the roads by spring']},
+{o:'city',h:['Жители спорят о новом торговом центре','Residents argue about a new shopping mall']},
+{o:'city',h:['Автобус №37 будет ходить и по ночам','Bus No. 37 will now run at night too']},
+{o:'stack',h:['Обзор: новые серверные процессоры греются меньше','Review: new server CPUs run cooler']},
+{o:'stack',h:['Колонка редактора: почему PUE важнее рекламы','Editor’s column: why PUE matters more than ads']},
+{o:'stack',h:['Как выбрать ИБП и не пожалеть','How to pick a UPS and not regret it']},
+{o:'stack',h:['Самые громкие аварии дата-центров за год','The loudest data center outages of the year']},
+{o:'volt',h:['Куда утекают деньги из городской энергетики','Where the city’s energy money leaks to']},
+{o:'volt',h:['Инсайдер: «У меня есть источники в каждом дата-центре»','Insider: “I have sources in every data center”']},
+{o:'volt',h:['Кто на самом деле владеет энергосбытом','Who really owns the power company']},
+{o:'stack',m:'usd',h:['Курс доллара резко вырос, импортное железо дорожает','The dollar jumps, imported hardware gets pricier']},
+{o:'volt',m:'btc',h:['Биткоин взлетел, майнеры снова в деле','Bitcoin soars, miners are back in business']},
+{o:'city',m:'tariff',h:['Энергосбыт поднял тарифы для бизнеса','The power company raises business tariffs']},
+{o:'city',m:'itpark',h:['В городе открылся IT-парк, стартапы ищут серверы','An IT park opens in town, startups need servers']},
+{o:'stack',m:'badbatch',h:['Поставщики попались на продаже партии брака','Suppliers caught selling a defective batch']},
+{o:'stack',m:'coolsale',h:['Крупный поставщик устроил распродажу кондиционеров','A major supplier runs a cooling unit sale']},
+{o:'city',x:'rivalfire',h:['Пожар в дата-центре на соседней улице: клиенты ищут новый дом','Fire at a data center down the street: its clients need a new home']},
+{o:'city',hint:1,h:['Синоптики обещают аномально жаркое лето','Forecasters promise an unusually hot summer']},
+{o:'city',hint:1,h:['В мэрии обсуждают новые правила для дата-центров','City hall discusses new rules for data centers']},
+{o:'volt',hint:1,h:['Инсайдер намекает на новое громкое расследование','Insider hints at a big new investigation']}
+];
+function _0x21d(id){return !!(_0x1c6&&_0x1c6.market&&_0x1c6.market.some(m=>m.id===id&&m.until>_0x1c6.tick))}
+function _0x21c(){return (_0x1c6&&_0x1c6.market||[]).filter(m=>m.until>_0x1c6.tick)}
+function _0x21e(){
+const a=_0x21c();if(!a.length)return '';
+return `<div class="stat"><div class="k">${_0x1ca('Рынок','Market')}</div><div class="v" style="font-size:12.5px;white-space:normal;line-height:1.4">${a.map(m=>`<span style="color:${_0x1b7[m.id].good?'var(--ok)':'var(--warn)'}">${_0x1b6(_0x1b7[m.id].n)}</span>`).join('<br>')}</div></div>`;
+}
+function _0x272(){
+if(!_0x1c6.market)return;
+_0x1c6.market=_0x1c6.market.filter(m=>{if(m.until<=_0x1c6.tick){log(_0x1ca('Рынок: эффект закончился — ','Market: effect ended — ')+_0x1b6(_0x1b7[m.id].n),'ok');return false}return true});
+if(_0x1c6.tut>=0||_0x1c6.tick<(_0x1c6.nextWorld||0))return;
+_0x1c6.nextWorld=_0x1c6.tick+_0x253(12,22);
+_0x1c6.worldLast=_0x1c6.worldLast||{};
+const pool=_0x1d6.map((w,i)=>({w,i})).filter(({w,i})=>_0x1c6.tick-(_0x1c6.worldLast[i]??-9999)>=120&&!(w.m&&(_0x21d(w.m)||_0x1c6.market.length>=2))&&!(w.x&&_0x1c6.tick<48));
+if(!pool.length)return;
+const mk=pool.filter(p=>p.w.m||p.w.x),fl=pool.filter(p=>!p.w.m&&!p.w.x);
+const from=(mk.length&&Math.random()<.35)?mk:(fl.length?fl:mk);
+const {w,i}=from[Math.floor(Math.random()*from.length)];
+_0x1c6.worldLast[i]=_0x1c6.tick;
+let tone='n';
+if(w.m){const M=_0x1b7[w.m];_0x1c6.market.push({id:w.m,until:_0x1c6.tick+M.hours});tone=M.good?'g':'b';log(_0x1ca('Новость рынка: ','Market news: ')+_0x1b6(w.h)+' → '+_0x1b6(M.n),M.good?'ok':'warn')}
+if(w.x==='rivalfire'){_0x1c6.offers.push(_0x209('shop'));_0x1c6.offers.push(_0x209(_0x1be('sec')?'bank':'shop'));tone='g';log(_0x1ca('Клиенты сгоревшего конкурента ищут новый дата-центр: на бирже новые заказы','Clients of the burned rival need a new home: new offers on the market'),'ok')}
+_0x1c6.news.unshift({t:_0x1c6.tick,src:_0x1bb[w.o].src,h:w.h,good:tone==='g',tone});if(_0x1c6.news.length>20)_0x1c6.news.length=20;
+}
+const _0x1c5=[
+{s:'done',v:'0.4.2',t:['Пресса с характером: три издания, память, обещания, расследования','Press with character: three outlets, memory, promises, investigations']},
+{s:'done',v:'0.4.3',t:['Городские новости и рынок, окно «Что нового» и планы разработки в игре','City news and market, a “What’s new” window and the roadmap in the game']},
+{s:'done',v:'0.4.4',t:['Справочник по всем механикам игры','A guide to every game mechanic']},
+{s:'done',v:'0.5',t:['Город и мэрия: доверие, поручения, жители. Скрытый брак от поставщиков','City and city hall: trust, requests, residents. Hidden defects from suppliers']},
+{s:'done',v:'0.5.5.5',t:['Изометрический машинный зал и исправления проверок','Isometric server hall and inspection fixes']},
+{s:'next',v:'0.5.6+',t:['Детализация строительства, анимации персонала и дополнительные визуальные состояния оборудования','More detailed construction, staff animations and additional equipment states']}
+];
+const _0x1a6=[
+{v:'0.5.5.5',items:[
+['Серверный зал переведён на изометрическое 2.5D-представление. Стойки, кондиционеры и электрощиты отображаются непосредственно из игровой сетки.','The server hall has been rebuilt as an isometric 2.5D facility view. Racks, cooling units and power panels are rendered directly from the live simulation grid.'],
+['Сохранена исходная тёмно-синяя палитра, голубые акценты, синие оттенки оборудования и цвета состояний.','The original dark navy palette, cyan highlights, blue equipment tones and status colors have been preserved.'],
+['Исправлены проверки: аварийно отключённые стойки больше не пропускаются, а пожарная проверка учитывает только запитанные кондиционеры поблизости.','Fixed inspection checks so emergency-shutdown racks are not silently skipped, and fire-safety checks require a powered nearby cooling unit.'],
+['Исправлена проверка вариантов событий: игра больше не разблокирует платный вариант, на который не хватает денег.','Fixed event-choice validation so the game never unlocks an unaffordable paid option as a fallback.'] ]},
+{v:'0.5.0.2',items:[
+['Скрытый брак после обычной поломки: если сервер сломался от износа или перегрева, флаг отложенного брака сбрасывается и больше не срабатывает повторно после ремонта.','No double breakdowns after repairs: if a server breaks down from normal wear or overheating, its pending hidden defect timer is cleared and will not trigger again after repair.'],
+['Кнопка «Вернуть» на бракованном сервере клиента теперь просит подтверждение, как и «Снять», чтобы случайно не расторгнуть договор.','The Return button on a client’s defective server now asks for confirmation first, just like Remove, preventing accidental contract cancellations.'],
+['Единая постановка на паузу при открытии модальных окон: переходы между справочником, окном бага, планами и паузой больше не сбивают выбранную скорость игры (1× / 3×).','Unified modal pause handling: switching between the Guide, Bug Report, Roadmap, and Pause menu no longer overwrites your selected game speed (1× / 3×).'],
+['Очистка обработчика изменения размера окна при выходе из меню и предупреждение в журнале смены, если браузер блокирует сохранение прогресса.','Cleaned up the menu background resize listener on game start and added a shift log warning if browser storage blocks saving.']]},
+{v:'0.5.0.1',items:[
+['Обучение: время стоит, пока оно идёт, а сервер можно ставить любым способом. Раньше обучение застревало, если поставить CPU кнопкой в окне стойки.','Tutorial: time is frozen while it runs, and you can install servers any way you like. It used to get stuck if you added a CPU from the rack window.'],
+['Поручения мэрии приходят окном с паузой, их больше не пропустишь на скорости 3×.','City hall requests now pop up and pause the game, so you will not miss them at 3× speed.'],
+['Кнопка «Снять» на сервере клиента сначала спрашивает подтверждение: иначе договор расторгается.','Removing a client’s server now asks for confirmation, since it ends the contract.'],
+['Стойка со сломанным сервером больше не пишет «Работает». Проверенные серверы помечены в окне стойки.','A rack with a broken server no longer says “Running”. Tested servers are marked in the rack window.']]},
+{v:'0.5',items:[
+['Город ожил. Во вкладке «Город» теперь доверие города, мэрия во главе с замглавы Олегом Ступиным, жители и их жалобы на шум.','The city is alive. The City tab now has city trust, city hall led by deputy mayor Oleg Stupin, and residents with their noise complaints.'],
+['Доверие города решает: банкам нужно от 25, госсектору от 40. От 70 город даёт льготные +4 кВт, ниже 25 проверки приходят чаще, а мэрия грозит урезать мощность.','City trust matters: banks need 25+, the public sector 40+. At 70+ the city gives you a bonus 4 kW, below 25 inspections come more often and city hall threatens your power.'],
+['Поручения мэрии: снизить PUE, обойтись без перегревов, пройти проверку или разместить городской портал. Выполнил — доверие и деньги, провалил — мэрия запомнит.','City hall requests: lower PUE, avoid overheats, pass an inspection or host the city portal. Succeed for trust and money, fail and city hall remembers.'],
+['Скрытый брак: поставщики иногда привозят железо, которое выглядит нормальным, а отказывает через день-три. Чаще всего у б/у. Отечественное и импорт чинят по гарантии бесплатно.','Hidden defects: suppliers sometimes deliver hardware that looks fine but fails a day or three later. Used hardware is the worst. Domestic and imported hardware is repaired free under warranty.'],
+['Проверка сервера за 5 тыс. в окне стойки и новое исследование «Стенд входного контроля». Найденный брак можно вернуть поставщику.','Test a server for 5k in the rack window, or research the Incoming inspection bench. Found defects can be returned to the supplier.'],
+['Вместо голосования — простой вопрос «Как вам игра?».','The vote is replaced with a simple “How do you like the game?” question.']]},
+{v:'0.4.4.1',items:[
+['Издания получили новые названия: городской портал «Правда», IT-портал «IT: сфера безопасности» и Телеграм-канал «Бизнес без воды» с анонимным автором «Инсайдером».','The outlets have new names: the city portal The Truth, the IT portal IT Security Sphere and the Telegram channel “Business, No Fluff” run by the anonymous Insider.']]},
+{v:'0.4.4',items:[
+['Справочник: как устроены электричество, охлаждение, контракты, репутация, пресса, рынок и проверки. Кнопка «Справочник» вверху, в меню и в паузе.','Guide: how power, cooling, contracts, reputation, the press, the market and inspections work. The Guide button is at the top, in the menu and in the pause menu.'],
+['Интерфейс стал чище: длинные пояснения переехали в справочник, на экране остались короткие подсказки и ссылки «подробнее».','A cleaner interface: long explanations moved to the guide, the screen keeps short hints and “learn more” links.']]},
+{v:'0.4.3.1',items:[
+['Исправлено: при минусовом балансе в событиях нельзя было выбрать ни один вариант, и игра зависала.','Fixed: with a negative balance no event choice could be picked and the game got stuck.'],
+['Давление СМИ теперь бьёт по-настоящему: от 60 клиенты платят меньше, от 80 уходят и пропадают крупные заказы, на 100 начинается бойкот.','Media pressure now really hurts: from 60 clients pay less, from 80 they leave and big offers vanish, at 100 a boycott begins.'],
+['Новое действие «Публичные извинения» во вкладке «Пресса»: бесплатный способ сбить давление, даже когда денег нет.','New “Public apology” action in the Press tab: a free way to lower pressure even you are broke.'],
+['Игра по умолчанию на английском, русский — в главном меню и настройках.','English is now the default language; Russian is in the main menu and settings.']]},
+{v:'0.4.3',items:[
+['Городские новости: издания пишут не только о тебе, но и о жизни города и рынка.','City news: outlets write not only about you but about the city and the market.'],
+['Рынок: курс доллара, биткоин, тарифы, IT-парк и распродажи на несколько дней меняют цены и заказы. Текущие эффекты видны в блоке «Рынок» вверху.','Market: the dollar, bitcoin, tariffs, an IT park and sales change prices and offers for a few days. Active effects show in the Market tile at the top.'],
+['Вкладка «Город» — пока в разработке. Там появятся мэрия, доверие города и жители.','City tab, still in development. City hall, city trust and residents will live there.'],
+['Окно «Что нового» и «Планы разработки» в главном меню.','“What’s new” and “Roadmap” in the main menu.']]},
+{v:'0.4.2',items:[
+['Три издания с характером: «Правда», «IT: сфера безопасности» и канал «Бизнес без воды». Они помнят твои ответы, ложь и обещания.','Three outlets with character: The Truth, IT Security Sphere and the “Business, No Fluff” channel. They remember your answers, lies and promises.'],
+['Обещания с проверкой и расследования Инсайдера в два этапа.','Promises that get checked, and two-stage investigations by Insider.']]},
+{v:'0.4.1',items:[
+['Кнопка «Нашли баг?» и вопрос о системе прессы.','A “Found a bug?” button and a question about the press system.']]}
+];
+function _0x22f(){
+_0x237();
+_0x22e(`<h2>${_0x1ca('Что нового','What’s new')}</h2>
+  ${_0x1a6.map((c,i)=>`<div class="card" style="gap:6px"><div class="row"><span class="name">v${c.v}</span>${i===0?`<span class="pill ok">${_0x1ca('Новое','New')}</span>`:''}</div><ul class="plan">${c.items.map(x=>`<li>${_0x1b6(x)}</li>`).join('')}</ul></div>`).join('')}
+  <div class="row" style="justify-content:flex-end"><button class="btn" data-m="road">${_0x1ca('Планы разработки','Roadmap')}</button><button class="btn pri" data-act="mclose">${_0x1ca('Понятно','Got it')}</button></div>`);
+}
+function _0x217(){
+if(_0x1c8.seenVer===_0x1d2)return;
+const returning=!!_0x1c8.seenVer||_0x20b();
+_0x1c8.seenVer=_0x1d2;_0x255();
+if(returning)_0x22f();
+}
+const _0x1b1={who:['Замглавы по цифровому развитию Олег Ступин','Deputy mayor for digital affairs Oleg Stupin'],likes:['помощь городу и порядок в зале','helping the city and a tidy hall'],hates:['отказы, шум и аварии','refusals, noise and outages']};
+const _0x1b2=['Мэрия','City hall'];
+const _0x1cc={
+pue:{hours:48,n:['Снизить PUE до 1,60 за двое суток','Get PUE down to 1.60 within two days'],d:['Мэрия борется за экономию электричества. Через 48 ч PUE должен быть не выше 1,60.','City hall is fighting for energy savings. In 48h your PUE must be 1.60 or lower.'],ok:{trust:10,money:60000},bad:{trust:-8}},
+cool:{hours:72,n:['Трое суток без единого перегрева','Three days without a single overheat'],d:['Жители боятся пожара. 72 ч ни одна стойка не должна аварийно отключиться.','Residents fear a fire. For 72h no rack may shut down from overheating.'],ok:{trust:8,money:40000},bad:{trust:-6}},
+audit:{hours:0,n:['Пройти следующую проверку без нарушений','Pass the next inspection with no violations'],d:['Мэрия поручилась за вас перед надзором. Следующая проверка должна пройти чисто.','City hall vouched for you to the inspectors. The next inspection must go clean.'],ok:{trust:8,money:30000},bad:{trust:-6}},
+portal:{hours:0,n:['Разместить портал услуг города','Host the city services portal'],d:['На бирже появится заказ мэрии на 48 ч: платит меньше обычного, но его нужно взять и довести до конца.','A city hall contract appears on the market for 48h: it pays less than usual, but you must take it and see it through.'],ok:{trust:14},bad:{trust:-8}}
+};
+const _0x1cb=[
+{id:'meet',n:['Встреча с жителями','Meet the residents'],d:['Бесплатно. Если шум не выше 3, доверие +4. Если шумно, жители придут жаловаться: доверие −2. Перезарядка 48 ч.','Free. If noise is 3 or lower, trust +4. If it is loud, residents come to complain: trust −2. Cooldown 48h.'],cost:0,cd:48,
+go:()=>_0x229()<=3?{e:{trust:4},r:['Жители задали вопросы и ушли успокоенными.','Residents asked their questions and left reassured.']}:{e:{trust:-2,media:3},r:['Встреча превратилась в жалобы на гул кондиционеров.','The meeting turned into complaints about the hum of your cooling units.'],bad:1}},
+{id:'fest',n:['Спонсировать городской праздник','Sponsor a city festival'],d:['Доверие +10, давление СМИ −3. Перезарядка 96 ч.','Trust +10, media pressure −3. Cooldown 96h.'],cost:100000,cd:96,
+go:()=>({e:{trust:10,media:-3},r:['На празднике висел ваш логотип, горожане довольны.','Your logo hung over the festival and the townspeople are happy.']})},
+{id:'barrier',once:1,n:['Шумозащитные экраны','Noise barriers'],d:['Один раз и навсегда: шум от кондиционеров вдвое тише, доверие +3.','Once and for all: cooling units are half as loud, trust +3.'],cost:60000,cd:0,
+go:()=>({e:{trust:3,flag:'barrier'},r:['Экраны поставили, во дворах стало тише.','The barriers are up and the yards are quieter.']})}
+];
+const _0x229=()=>Math.ceil(_0x1f9()*(_0x1c6.flags&&_0x1c6.flags.barrier?.5:1));
+const _0x26b=v=>v<25?_0x1ca('Город недоволен','The city is unhappy'):v<45?_0x1ca('Настороженно','Wary'):v<70?_0x1ca('Спокойно','Calm'):_0x1ca('Город на вашей стороне','The city is on your side');
+function _0x1df(x){if(!_0x1c6.hall)_0x1c6.hall={mem:[]};const m=_0x1c6.hall.mem;m.unshift({t:_0x1c6.tick,x});if(m.length>4)m.length=4}
+function _0x265(ok){
+const t=_0x1c6.task;if(!t)return;_0x1c6.task=null;const K=_0x1cc[t.id];
+_0x1e4(ok?K.ok:K.bad);
+if(ok){_0x1c6.stats.tasks=(_0x1c6.stats.tasks||0)+1;_0x1df(['Выполнили поручение','Completed a request']);press(_0x1b2,['Мэрия благодарит местный ЦОД','City hall thanks the local data center'],true,-3);log(_0x1ca('Поручение мэрии выполнено: ','City hall request done: ')+_0x1b6(K.n),'ok')}
+else{_0x1df(['Провалили поручение','Failed a request']);log(_0x1ca('Поручение мэрии провалено: ','City hall request failed: ')+_0x1b6(K.n),'crit')}
+}
+function _0x26a(){
+if(!_0x1c6.hall)return;
+const nz=_0x229();if(nz>3)_0x1c6.trust=_0x1f0(_0x1c6.trust-.02*(nz-3));
+if(!_0x1c6.perk&&_0x1c6.trust>=70){_0x1c6.perk=true;press(_0x1b2,['Мэрия выдала местному ЦОД льготные техусловия','City hall grants the local data center a better power permit'],true);log(_0x1ca('Город доверяет вам: льготные техусловия, сеть +4 кВт','The city trusts you: better power permit, grid +4 kW'),'ok')}
+else if(_0x1c6.perk&&_0x1c6.trust<60){_0x1c6.perk=false;log(_0x1ca('Доверие упало: льготные техусловия отозваны, сеть −4 кВт','Trust dropped: the power permit bonus is revoked, grid −4 kW'),'warn')}
+if(_0x1c6.taskOffer&&_0x1c6.taskOffer.expires<=_0x1c6.tick){_0x1c6.taskOffer=null;_0x1c6.trust=_0x1f0(_0x1c6.trust-3);_0x1df(['Не ответили на поручение','Ignored a request']);log(_0x1ca('Вы не ответили мэрии, доверие −3','You never answered city hall, trust −3'),'warn')}
+const t=_0x1c6.task;
+if(t){
+let ok=null;
+if(t.id==='cool'&&_0x1c6.grid.some(c=>_0x212(c)&&c.over))ok=false;
+else if(t.id==='portal'){if(t.done)ok=true;else if(!_0x1c6.offers.some(o=>o.id===t.cid)&&!_0x1c6.contracts.some(k=>k.id===t.cid))ok=false}
+else if(t.until&&_0x1c6.tick>=t.until)ok=t.id==='pue'?(_0x1c6.power.it>0&&_0x23e()<=1.6):true;
+if(ok!==null)_0x265(ok);
+}else if(!_0x1c6.taskOffer&&_0x1c6.tut<0&&_0x1c6.tick>=_0x1c6.nextTask&&_0x240()>0){
+_0x1c6.nextTask=_0x1c6.tick+_0x253(70,110);
+const ids=Object.keys(_0x1cc).filter(id=>id!=='audit'||_0x1c6.nextInspect-_0x1c6.tick>=24);
+_0x1c6.taskOffer={id:_0x239(ids),expires:_0x1c6.tick+24};
+log(_0x1ca('Мэрия прислала поручение. Ответь во вкладке «Город».','City hall sent a request. Answer it in the City tab.'),'warn');
+}
+}
+function _0x233(){
+const o=_0x1c6.taskOffer;if(!o)return;const K=_0x1cc[o.id];
+_0x22e(`<div class="ev"><div class="evtop"><span class="evcat city">${_0x1ca('Мэрия','City hall')}</span><span class="evsrc">${_0x1b6(_0x1b1.who)} · ${_0x1f2(_0x1c6.tick)}</span></div><h2>${_0x1ca('Поручение мэрии','City hall request')}: ${_0x1b6(K.n)}</h2>
+  <blockquote>${_0x1b6(K.d)}</blockquote>
+  <div class="choices"><button class="choice" data-act="taskyes"><b>${_0x1ca('Взяться','Accept')}</b><span>${_0x1ca('Выполнишь','Success')}: ${_0x1fe(K.ok)} · ${_0x1ca('провалишь','failure')}: ${_0x1fe(K.bad)}</span></button>
+  <button class="choice" data-act="taskno"><b>${_0x1ca('Отказаться','Decline')}</b><span>${_0x1fe({trust:-2})}</span></button>
+  <button class="choice" data-act="tasklater"><b>${_0x1ca('Решу позже','Decide later')}</b><span><em class="r">${_0x1ca('Ответить можно во вкладке «Город» в течение','You can answer in the City tab within')} ${_0x20e(o.expires-_0x1c6.tick)}. ${_0x1ca('Не ответишь — доверие −3','No answer: trust −3')}</em></span></button></div>
+  <p class="hint">${_0x1ca('Игра на паузе, пока вы не примете решение.','The game is paused until you decide.')}</p></div>`);
+}
+function _0x264(yes){
+const o=_0x1c6.taskOffer;if(!o)return;_0x1c6.taskOffer=null;
+if(!_0x1a0('#modal').hidden&&_0x1a0('#mbox [data-act="taskyes"]')){_0x1f3();_0x24e()}
+if(!yes){_0x1c6.trust=_0x1f0(_0x1c6.trust-2);_0x1df(['Отказались от поручения','Declined a request']);log(_0x1ca('Вы отказались от поручения мэрии, доверие −2','You declined a city hall request, trust −2'),'warn');_0x1e2();return}
+const K=_0x1cc[o.id],t={id:o.id,until:K.hours?_0x1c6.tick+K.hours:0};
+if(o.id==='portal'){const of=_0x209('shop',{cpu:2,sto:1});of.name=['Портал услуг города','City services portal'];of.pay=Math.round(of.pay*.8/50)*50;of.city=1;of.expires=_0x1c6.tick+48;_0x1c6.offers.push(of);t.cid=of.id;tab='orders'}
+_0x1c6.task=t;log(_0x1ca('Поручение принято: ','Request accepted: ')+_0x1b6(K.n),'ok');_0x1e2();
+}
+function _0x268(id){
+const a=_0x1cb.find(x=>x.id===id);if(!a||(a.cost>0&&_0x1c6.money<a.cost)||(_0x1c6.cd[id]||0)>_0x1c6.tick||(a.once&&_0x1c6.flags[id]))return;
+_0x1c6.money-=a.cost;if(a.cd)_0x1c6.cd[id]=_0x1c6.tick+a.cd;const out=a.go();_0x1e4(out.e);log(_0x1b6(out.r),out.bad?'crit':'ok');_0x1e2();
+}
+function _0x269(){
+const v=Math.round(_0x1c6.trust),col=v<25?'var(--crit)':v<45?'var(--warn)':'var(--ok)';
+const perk=(ok,txt)=>`<li style="color:${ok?'var(--fg)':'var(--muted)'}">${ok?'✓':'·'} ${txt}</li>`;
+const mem=(_0x1c6.hall&&_0x1c6.hall.mem)||[];
+let task='';
+if(_0x1c6.taskOffer){const K=_0x1cc[_0x1c6.taskOffer.id];task=`<div class="card warncard"><div class="row"><span class="name">${_0x1b6(K.n)}</span><span class="tag">${_0x1ca('ответить за','answer in')} ${_0x20e(_0x1c6.taskOffer.expires-_0x1c6.tick)}</span></div><span class="meta">${_0x1b6(K.d)}</span>
+    <span class="meta">${_0x1ca('Выполнишь','Success')}: ${_0x1fe(K.ok)} · ${_0x1ca('провалишь','failure')}: ${_0x1fe(K.bad)}</span>
+    <div class="row" style="justify-content:flex-end"><button class="btn sm" data-act="taskno">${_0x1ca('Отказаться (доверие −2)','Decline (trust −2)')}</button><button class="btn sm pri" data-act="taskyes">${_0x1ca('Взяться','Accept')}</button></div></div>`}
+else if(_0x1c6.task){const K=_0x1cc[_0x1c6.task.id],t=_0x1c6.task;
+const st=t.id==='audit'?_0x1ca('до следующей проверки','until the next inspection'):t.id==='portal'?(_0x1c6.contracts.some(k=>k.id===t.cid)?_0x1ca('контракт идёт, доведи до конца','the contract is running, see it through'):_0x1ca('возьми заказ мэрии во вкладке «Заказы»','take the city hall contract in the Orders tab')):_0x1ca('осталось ','left: ')+_0x20e(t.until-_0x1c6.tick)+(t.id==='pue'?` · PUE ${_0x1c6.power.it?_0x23e().toFixed(2):'—'}`:'');
+task=`<div class="card"><div class="row"><span class="name">${_0x1b6(K.n)}</span><span class="pill run">${_0x1ca('Идёт','Active')}</span></div><span class="meta">${st}</span><span class="meta">${_0x1ca('Награда','Reward')}: ${_0x1fe(K.ok)}</span></div>`}
+else task=`<p class="empty">${_0x1c6.tick<_0x1c6.nextTask||!_0x240()?_0x1ca('Новых поручений пока нет.','No requests right now.'):_0x1ca('Мэрия скоро что-нибудь попросит.','City hall will ask for something soon.')}</p>`;
+const nz=_0x229();
+return `<div class="gauge"><div class="row"><span class="k">${_0x1ca('Доверие города','City trust')} · ${_0x26b(v)}</span><b style="color:${col}">${v}</b></div><div class="bar"><i style="width:${v}%;background:${col}"></i></div>
+  <p class="hint">${_0x1ca('Растёт от помощи городу и выполненных контрактов, падает от отказов, шума и нарушений.','Grows when you help the city and finish contracts, drops with refusals, noise and violations.')} <button class="btn sm" data-act="wiki" data-id="city">${_0x1ca('Подробнее','Learn more')}</button></p></div>
+  <ul class="plan" style="list-style:none;padding-left:0">${perk(v>=25,_0x1ca('от 25 — банки готовы работать с вами','25+ — banks are willing to work with you'))}${perk(v>=40,_0x1ca('от 40 — госсектор','40+ — the public sector'))}${perk(_0x1c6.perk,_0x1ca('от 70 — льготные техусловия, сеть +4 кВт','70+ — better power permit, grid +4 kW'))}${v<25?`<li style="color:var(--crit)">! ${_0x1ca('ниже 25 — проверки чаще, мэрия может урезать мощность','below 25 — more inspections, city hall may cut your power')}</li>`:''}</ul>
+  <h2 style="margin-top:4px">${_0x1ca('Мэрия','City hall')}</h2>
+  <div class="card"><span class="meta">${_0x1b6(_0x1b1.who)}</span>
+  <span class="meta">${_0x1ca('Ценит','Values')}: <b>${_0x1b6(_0x1b1.likes)}</b></span><span class="meta">${_0x1ca('Не терпит','Hates')}: <b>${_0x1b6(_0x1b1.hates)}</b></span>
+  ${mem.length?`<div class="mem">${mem.map(m=>`<span>${_0x1ca('Помнит','Remembers')}: ${_0x1b6(m.x)} · ${_0x1f2(m.t)}</span>`).join('')}</div>`:''}</div>
+  <h2 style="margin-top:4px">${_0x1ca('Поручение','Request')}</h2>${task}
+  <h2 style="margin-top:4px">${_0x1ca('Жители','Residents')}</h2>
+  <div class="card"><div class="row"><span class="name">${_0x1ca('Шум','Noise')}: ${nz}</span><span class="tag" style="color:${nz>3?'var(--crit)':'inherit'}">${nz>3?_0x1ca('жители недовольны','residents are unhappy'):_0x1ca('терпимо','tolerable')}</span></div><span class="meta">${_0x1ca('Каждый кондиционер добавляет шум. Выше 3 доверие понемногу падает и жители начинают жаловаться.','Every cooling unit adds noise. Above 3, trust slowly drops and residents start complaining.')}${_0x1c6.flags.barrier?' '+_0x1ca('Экраны стоят: шум вдвое тише.','Barriers are up: half the noise.'):''}</span></div>
+  <h2 style="margin-top:4px">${_0x1ca('Действия','Actions')}</h2>
+  ${_0x1cb.map(a=>{const done=a.once&&_0x1c6.flags[a.id],left=(_0x1c6.cd[a.id]||0)-_0x1c6.tick,can=!done&&left<=0&&(a.cost===0||_0x1c6.money>=a.cost);
+return `<div class="card"><div class="row"><span class="name">${_0x1b6(a.n)}</span><button class="btn sm ${can?'pri':''}" data-act="town" data-id="${a.id}" ${can?'':'disabled'}>${done?_0x1ca('Установлены','Installed'):left>0?_0x1ca('через ','in ')+_0x20e(left):(a.cost?_0x203(a.cost):_0x1ca('Бесплатно','Free'))}</button></div><span class="meta">${_0x1b6(a.d)}</span></div>`}).join('')}`;
+}
+const _0x1d5=[
+{id:'basics',t:['Основы','Basics'],b:()=>_0x1ca(
+`<p>Ты строишь дата-центр на плитках фальшпола 8×6. Сначала ставишь <b>стойку</b> (${_0x203(40000)}), потом заполняешь её слоты <b>серверами</b>. Пустая стойка ничего не делает и не греется.</p>
+  <ul><li><b>CPU-узел</b> — ${_0x203(50000)}, ${kw(1.2)}. Нужен почти всем клиентам.</li>
+  <li><b>СХД</b> — ${_0x203(40000)}, ${kw(0.8)}. Хранилище для магазинов, банков и госсектора.</li>
+  <li><b>GPU-узел</b> — ${_0x203(140000)}, ${kw(3)}. Открывается исследованием, нужен ИИ-стартапам.</li></ul>
+  <p>Цены указаны базовые, итог зависит от поставщика. В стойке 4 слота, после исследования «Стойки высокой плотности» — 6. Демонтаж возвращает 40% цены, ремонт сломанного сервера стоит ${_0x203(20000)}.</p>
+  <p>Клавиши: 1–8 выбирают инструменты, пробел ставит паузу, Esc открывает меню.</p>`,
+`<p>You build a data center on an 8×6 raised floor. First place a <b>rack</b> (${_0x203(40000)}), then fill its slots with <b>servers</b>. An empty rack does nothing and makes no heat.</p>
+  <ul><li><b>CPU node</b> — ${_0x203(50000)}, ${kw(1.2)}. Almost every client needs it.</li>
+  <li><b>Storage</b> — ${_0x203(40000)}, ${kw(0.8)}. For shops, banks and the public sector.</li>
+  <li><b>GPU node</b> — ${_0x203(140000)}, ${kw(3)}. Unlocked by research, needed by AI startups.</li></ul>
+  <p>These are base prices; the final price depends on the supplier. A rack has 4 slots, 6 after the High-density racks research. Dismantling refunds 40%, repairing a broken server costs ${_0x203(20000)}.</p>
+  <p>Keys: 1–8 pick tools, Space pauses, Esc opens the menu.</p>`)},
+{id:'suppliers',t:['Поставщики','Suppliers'],b:()=>_0x1ca(
+`<ul><li><b>Отечественный</b> — на 30% дороже, приезжает сразу, ломается редко. Только его принимает госсектор.</li>
+  <li><b>Импорт</b> — базовая цена, но доставка с растаможкой идёт сутки. При новости «доллар вырос» дорожает на 20%.</li>
+  <li><b>Б/у</b> — почти вдвое дешевле и сразу, но ломается примерно в 15 раз чаще. Банки б/у не принимают.</li></ul>
+  <p>Любой поставщик может привезти <b>скрытый брак</b>: отечественный — 3%, импорт — 6%, б/у — 18%. Подробнее в разделе «Скрытый брак».</p>
+  <p>Поставщик выбирается перед покупкой сервера. Стойки, кондиционеры и щиты от поставщика не зависят.</p>`,
+`<ul><li><b>Domestic</b> — 30% more expensive, arrives instantly, rarely breaks. The only kind the public sector accepts.</li>
+  <li><b>Import</b> — base price, but delivery and customs take a day. Costs 20% more while the “dollar jumps” news is active.</li>
+  <li><b>Used</b> — almost half price and instant, but breaks about 15 times more often. Banks refuse used hardware.</li></ul>
+  <p>Any supplier may deliver a <b>hidden defect</b>: domestic 3%, import 6%, used 18%. See the Hidden defects section.</p>
+  <p>You pick the supplier before buying a server. Racks, cooling units and power panels do not depend on it.</p>`)},
+{id:'power',t:['Электричество и PUE','Power and PUE'],b:()=>_0x1ca(
+`<p>Город даёт <b>${kw(12)}</b>. Из них ${kw(2)} всегда уходит на освещение и служебные системы. Каждый <b>электрощит</b> (${_0x203(80000)}) добавляет ${kw(16)}, после исследования — ${kw(24)}.</p>
+  <p>Сначала питание получают кондиционеры (${kw(3)} каждый, после «Фрикулинга» — ${kw(2)}), потом стойки по очереди. Если мощности не хватает, стойка обесточивается и все её серверы простаивают.</p>
+  <p>Электричество стоит ${_0x203(30)} за каждый киловатт в час. Новость о росте тарифов делает его дороже на 25%.</p>
+  <p><b>PUE</b> — вся потреблённая мощность, делённая на мощность серверов. Чем ближе к 1, тем лучше. Выше 1,70 — нарушение для энергоаудита, рост давления СМИ и повод для расследования Инсайдера.</p>`,
+`<p>The city grid gives <b>${kw(12)}</b>. ${kw(2)} of it always goes to lighting and building systems. Each <b>power panel</b> (${_0x203(80000)}) adds ${kw(16)}, or ${kw(24)} after research.</p>
+  <p>Cooling units get power first (${kw(3)} each, ${kw(2)} after Free cooling), then racks one by one. If power runs out, a rack loses power and all its servers go down.</p>
+  <p>Power costs ${_0x203(30)} per kilowatt per hour. The tariff news makes it 25% more expensive.</p>
+  <p><b>PUE</b> is total power divided by server power. Closer to 1 is better. Above 1.70 the energy audit fails, media pressure grows and Insider may start digging.</p>`)},
+{id:'cooling',t:['Охлаждение и температура','Cooling and heat'],b:()=>_0x1ca(
+`<p><b>Кондиционер</b> (${_0x203(90000)}) снимает ${kw(12)} тепла со стоек в восьми соседних клетках, включая диагонали. После исследования «Горячие и холодные коридоры» — на 30% больше. Если рядом несколько стоек, холод делится между ними по нагрузке.</p>
+  <ul><li>Хватает охлаждения — стойка держится около 22°.</li>
+  <li>Не хватает — стойка нагревается. Выше <b>38°</b> она «греется»: поломки случаются чаще.</li>
+  <li>На <b>45°</b> стойка аварийно отключается и включится снова, только когда остынет ниже 34°.</li></ul>
+  <p>Галочка «Зоны охлаждения» подсвечивает клетки, которые охлаждают кондиционеры. Рабочая стойка без кондиционера рядом — нарушение для пожарного надзора.</p>`,
+`<p>A <b>cooling unit</b> (${_0x203(90000)}) removes ${kw(12)} of heat from racks in the eight surrounding tiles, diagonals included. The Hot and cold aisles research adds 30%. Several racks nearby share the cooling according to their load.</p>
+  <ul><li>Enough cooling — the rack stays around 22°.</li>
+  <li>Not enough — it heats up. Above <b>38°</b> it is running hot and breaks more often.</li>
+  <li>At <b>45°</b> it shuts down and restarts only after cooling below 34°.</li></ul>
+  <p>The Cooling zones checkbox highlights the tiles your units cool. A running rack with no cooling unit next to it is a fire safety violation.</p>`)},
+{id:'contracts',t:['Контракты и клиенты','Contracts and clients'],b:()=>_0x1ca(
+`<p>Каждому клиенту нужны конкретные серверы, например «CPU ×3, СХД ×2». Пока все они работают, клиент платит каждый час. Доработал срок — получаешь бонус в размере 12 часов оплаты и репутацию.</p>
+  <ul><li><b>Майнеры</b> — без штрафов и требований, но при простое платят меньше. Терпят до 48 ч.</li>
+  <li><b>Магазины</b> — репутация от 10, штраф ${_0x203(2500)}/ч, уходят после 24 ч простоя.</li>
+  <li><b>ИИ-стартапы</b> — репутация от 20 и исследование GPU, штраф ${_0x203(6000)}/ч, 16 ч.</li>
+  <li><b>Банки</b> — репутация от 40, доверие города от 25 и аттестация ИБ, без б/у железа, штраф ${_0x203(9000)}/ч, 12 ч.</li>
+  <li><b>Госсектор</b> — репутация от 70, доверие города от 40 и лицензия, только отечественное, штраф ${_0x203(20000)}/ч, 8 ч.</li></ul>
+  <p>Простой — это когда хоть один сервер клиента сломан, перегрет или без питания. Расторгнуть контракт самому можно, но это −5 репутации.</p>`,
+`<p>Each client needs specific servers, e.g. “CPU ×3, Storage ×2”. While all of them run, the client pays every hour. Finish the term and you get a bonus of 12 hours of pay plus reputation.</p>
+  <ul><li><b>Miners</b> — no fines or requirements, but pay less during downtime. Leave after 48h.</li>
+  <li><b>Shops</b> — reputation 10+, fine ${_0x203(2500)}/h, leave after 24h of downtime.</li>
+  <li><b>AI startups</b> — reputation 20+ and GPU research, fine ${_0x203(6000)}/h, 16h.</li>
+  <li><b>Banks</b> — reputation 40+, city trust 25+ and Security certification, no used hardware, fine ${_0x203(9000)}/h, 12h.</li>
+  <li><b>Public sector</b> — reputation 70+, city trust 40+ and the license, domestic only, fine ${_0x203(20000)}/h, 8h.</li></ul>
+  <p>Downtime means any of the client’s servers is broken, overheated or without power. You can cancel a contract yourself for −5 reputation.</p>`)},
+{id:'reputation',t:['Репутация','Reputation'],b:()=>_0x1ca(
+`<p>Репутация от 0 до 100 — это пропуск к клиентам: от неё зависит, кто вообще пришлёт тебе заказ. Старт — 10.</p>
+  <ul><li><b>Растёт:</b> понемногу каждый час, пока клиенты (кроме майнеров) работают без сбоев; бонус за выполненный контракт (+1…+8); +2 за пройденную проверку; удачные решения в событиях.</li>
+  <li><b>Падает:</b> простои у клиентов, ушедшие и расторгнутые контракты, проваленные проверки, извинения, бойкот прессы.</li></ul>
+  <p>На нуле игра не заканчивается, но заказы будут приходить только от майнеров.</p>`,
+`<p>Reputation from 0 to 100 is your pass to clients: it decides who will send you offers at all. You start at 10.</p>
+  <ul><li><b>Grows:</b> a little every hour while non-mining clients run without issues; a bonus for finished contracts (+1…+8); +2 per passed inspection; good event choices.</li>
+  <li><b>Drops:</b> client downtime, lost and cancelled contracts, failed inspections, apologies, a press boycott.</li></ul>
+  <p>At zero the game goes on, but only miners will send offers.</p>`)},
+{id:'media',t:['Давление СМИ','Media pressure'],b:()=>_0x1ca(
+`<p>Шкала от 0 до 100: насколько пресса на тебя давит.</p>
+  <ul><li><b>Растёт:</b> поломки и простои, аварийные отключения, проваленные проверки, ушедшие клиенты, майнеры, PUE выше 1,70, неудачные ответы в событиях.</li>
+  <li><b>Спадает:</b> само со временем, от хороших новостей (крупный клиент, выполненный контракт, пройденная проверка, сдержанное обещание) и от действий во вкладке «Пресса».</li></ul>
+  <ul><li><b>От 60</b> — клиенты нервничают: платят на 15% меньше, проверки приходят вдвое чаще, крупных заказов меньше.</li>
+  <li><b>От 80</b> — травля: банки, ИИ и госсектор не присылают заказы, клиенты по одному уходят, приходит скандал на федеральном ТВ.</li>
+  <li><b>100</b> — бойкот: заказов вдвое меньше, репутация тает каждый час.</li></ul>
+  <p>Действия: <b>PR-кампания</b> (${_0x203(80000)}, −20), <b>день открытых дверей</b> (${_0x203(40000)}, −8 и репутация, если в зале порядок, иначе +12), <b>публичные извинения</b> (бесплатно, −10, но −3 репутации).</p>`,
+`<p>A 0–100 scale of how hard the press is pushing you.</p>
+  <ul><li><b>Grows:</b> failures and downtime, emergency shutdowns, failed inspections, lost clients, miners, PUE above 1.70, bad event answers.</li>
+  <li><b>Drops:</b> over time, with good news (a big client, a finished contract, a passed inspection, a kept promise) and with actions in the Press tab.</li></ul>
+  <ul><li><b>From 60</b> — clients are nervous: they pay 15% less, inspections come twice as often, fewer big offers.</li>
+  <li><b>From 80</b> — a press campaign: banks, AI and the public sector stop sending offers, clients leave one by one, a national TV scandal arrives.</li>
+  <li><b>100</b> — a boycott: half the offers, reputation melts every hour.</li></ul>
+  <p>Actions: <b>PR campaign</b> (${_0x203(80000)}, −20), <b>open day</b> (${_0x203(40000)}, −8 and reputation if the hall is in order, otherwise +12), <b>public apology</b> (free, −10, but −3 reputation).</p>`)},
+{id:'outlets',t:['Издания','Outlets'],b:()=>_0x1ca(
+`<p>У каждого из трёх изданий своё отношение к тебе от −100 до 100: <b>враждебно, насторожено, нейтрально, лояльно, союзник</b>. Оно меняется от твоих ответов и со временем медленно возвращается к нейтральному.</p>
+  <ul><li><b>«Правда»</b> ценит открытость. Дружелюбный пишет мягче об авариях, враждебный — о каждом перегреве.</li>
+  <li><b>«IT: сфера безопасности»</b> ценит хорошую инженерию. Дружелюбный приводит больше банков и ИИ-заказов, враждебный — меньше.</li>
+  <li><b>«Бизнес без воды» (Инсайдер)</b> ценит хайп и чужие деньги и ненавидит ложь и майнеров. Дружелюбный предупреждает о проверках за 12 часов, враждебный чаще начинает расследования.</li></ul>
+  <p>Плохие новости от враждебного издания бьют по давлению СМИ в полтора раза сильнее, хорошие от дружелюбного — в полтора раза сильнее помогают. Каждое издание помнит важные поступки: ложь, угрозы, обещания.</p>`,
+`<p>Each of the three outlets has an attitude towards you from −100 to 100: <b>hostile, wary, neutral, friendly, ally</b>. It changes with your answers and slowly drifts back to neutral.</p>
+  <ul><li><b>The Truth</b> values openness. Friendly: softer on outages. Hostile: reports every overheat.</li>
+  <li><b>IT Security Sphere</b> values good engineering. Friendly: more bank and AI offers. Hostile: fewer.</li>
+  <li><b>Business, No Fluff (Insider)</b> values hype and other people’s money and hates lies and miners. Friendly: warns you 12 hours before inspections. Hostile: starts investigations more often.</li></ul>
+  <p>Bad news from a hostile outlet hits media pressure 1.5× harder, good news from a friendly one helps 1.5× more. Every outlet remembers important deeds: lies, threats, promises.</p>`)},
+{id:'promises',t:['Обещания и расследования','Promises and investigations'],b:()=>_0x1ca(
+`<p><b>Обещания.</b> В некоторых событиях можно что-то пообещать изданию. Одновременно действует только одно обещание.</p>
+  <ul><li>«48 часов без аварий» («Правда») — нарушается сразу при любой поломке, перегреве или отключении.</li>
+  <li>«PUE не выше 1,60 через 3 дня» («IT: сфера безопасности») — проверяется в срок.</li></ul>
+  <p>Сдержал — отношение +15 и давление −10. Нарушил — отношение −20 и давление +15.</p>
+  <p><b>Расследования Инсайдера.</b> Начинаются, если у тебя есть майнеры, ты соврал о них или PUE выше 1,70. Через 36–60 часов Инсайдер публикует материал. Что он найдёт, зависит от того, что останется к этому моменту: успей убрать майнеров и снизить PUE. Если показать ему счета, тон публикации будет мягче.</p>`,
+`<p><b>Promises.</b> Some events let you promise something to an outlet. Only one promise can be active at a time.</p>
+  <ul><li>“48 hours without failures” (The Truth) — broken at once by any failure, overheat or power loss.</li>
+  <li>“PUE at 1.60 or lower in 3 days” (IT Security Sphere) — checked at the deadline.</li></ul>
+  <p>Kept: attitude +15 and pressure −10. Broken: attitude −20 and pressure +15.</p>
+  <p><b>Insider’s investigations.</b> They start if you host miners, lied about them, or your PUE is above 1.70. Insider publishes 36–60 hours later. What he finds depends on what is still there at that moment: remove miners and lower PUE in time. Showing him the bills makes the story softer.</p>`)},
+{id:'market',t:['Рынок и новости','Market and news'],b:()=>_0x1ca(
+`<p>Примерно раз в полдня издания пишут о жизни города и рынка. Часть новостей просто для атмосферы, а примерно треть на несколько дней меняет условия:</p>
+  <ul>${Object.values(_0x1b7).map(m=>`<li><b>${_0x1b6(m.n)}</b> — ${_0x20e(m.hours)}</li>`).join('')}
+  <li><b>Пожар у конкурента</b> — на бирже сразу появляются новые заказы</li></ul>
+  <p>Действующие эффекты видны в плитке «Рынок» вверху и во вкладке «Пресса».</p>`,
+`<p>About twice a day the outlets write about the city and the market. Some news is just flavour, and about a third changes conditions for a few days:</p>
+  <ul>${Object.values(_0x1b7).map(m=>`<li><b>${_0x1b6(m.n)}</b> — ${_0x20e(m.hours)}</li>`).join('')}
+  <li><b>A rival’s fire</b> — new offers appear on the market at once</li></ul>
+  <p>Active effects show in the Market tile at the top and in the Press tab.</p>`)},
+{id:'research',t:['Исследования','Research'],b:()=>_0x1ca(
+`<p>Одновременно идёт одно исследование. Платишь сразу, результат приходит через указанное время. Некоторые открываются только после других.</p>`,
+`<p>One research runs at a time. You pay upfront and get the result after the listed time. Some require others first.</p>`)+
+`<ul>${_0x1c2.map(x=>`<li><b>${_0x1b6(x.n)}</b> — ${_0x1b6(x.d)} ${_0x203(x.cost)}, ${_0x20e(x.time)}${x.req.length?` · ${_0x1ca('после','after')} «${_0x1b6(_0x1c3[x.req[0]].n)}»`:''}</li>`).join('')}</ul>`},
+{id:'inspections',t:['Проверки','Inspections'],b:()=>_0x1ca(
+`<p>Когда в зале есть стойки, примерно раз в 5–7 игровых дней приходит проверка. При давлении СМИ выше 60 — вдвое чаще, при доверии города ниже 25 — ещё в полтора раза чаще.</p>
+  <ul><li><b>Ростехнадзор</b> — нарушение, если есть стойки горячее 40°. Штраф ${_0x203(60000)}.</li>
+  <li><b>Энергоаудит</b> — нарушение, если PUE выше 1,70. Штраф ${_0x203(40000)}.</li>
+  <li><b>Пожарный надзор</b> — нарушение, если рабочая стойка стоит без кондиционера рядом. Штраф ${_0x203(50000)}.</li></ul>
+  <p>Нарушение: −4 репутации и +8 к давлению СМИ. Пройдена: +2 репутации и хорошая новость. Дружелюбный Инсайдер предупреждает о проверке за 12 часов.</p>`,
+`<p>Once you have racks, an inspection comes roughly every 5–7 in-game days, twice as often when media pressure is above 60, and another 1.5× as often when city trust is below 25.</p>
+  <ul><li><b>Technical safety</b> — violation if any rack is hotter than 40°. Fine ${_0x203(60000)}.</li>
+  <li><b>Energy audit</b> — violation if PUE is above 1.70. Fine ${_0x203(40000)}.</li>
+  <li><b>Fire safety</b> — violation if a running rack has no cooling unit next to it. Fine ${_0x203(50000)}.</li></ul>
+  <p>Violation: −4 reputation and +8 media pressure. Passed: +2 reputation and good news. A friendly Insider warns you 12 hours ahead.</p>`)},
+{id:'city',t:['Город и мэрия','City and city hall'],b:()=>_0x1ca(
+`<p><b>Доверие города</b> от 0 до 100, старт — 50. Без событий оно медленно возвращается к 50.</p>
+  <ul><li><b>Растёт:</b> выполненные контракты, поручения мэрии, помощь городу в событиях, встречи с жителями, праздники.</li>
+  <li><b>Падает:</b> отказы мэрии, проваленные поручения, нарушения на проверках, ушедшие клиенты, шум выше 3.</li></ul>
+  <ul><li><b>От 25</b> — с вами готовы работать банки, <b>от 40</b> — госсектор.</li>
+  <li><b>От 70</b> — льготные техусловия: город даёт на ${kw(4)} больше. Отзывают, если доверие упадёт ниже 60.</li>
+  <li><b>Ниже 25</b> — проверки приходят чаще, мэрия может урезать мощность.</li></ul>
+  <p><b>Поручения.</b> Примерно раз в 3–4 дня мэрия о чём-то просит. На ответ — сутки. Отказ: −2 доверия, молчание: −3. Принял — выполни: награда — доверие и деньги, провал — минус доверие. Мэрия, как и пресса, помнит важные поступки.</p>
+  <p><b>Шум.</b> Каждый кондиционер — единица шума. Выше 3 доверие понемногу падает и жители жалуются. Шумозащитные экраны делают шум вдвое тише.</p>`,
+`<p><b>City trust</b> goes from 0 to 100 and starts at 50. Without events it slowly drifts back to 50.</p>
+  <ul><li><b>Grows:</b> finished contracts, city hall requests, helping the city in events, meeting residents, festivals.</li>
+  <li><b>Drops:</b> refusing city hall, failed requests, inspection violations, lost clients, noise above 3.</li></ul>
+  <ul><li><b>25+</b> — banks are willing to work with you, <b>40+</b> — the public sector.</li>
+  <li><b>70+</b> — a better power permit: the city gives you ${kw(4)} more. Revoked if trust falls below 60.</li>
+  <li><b>Below 25</b> — inspections come more often, city hall may cut your power.</li></ul>
+  <p><b>Requests.</b> Every 3–4 days city hall asks for something. You have a day to answer. Declining: −2 trust, silence: −3. Accept and deliver: trust and money; fail: lose trust. Like the press, city hall remembers important deeds.</p>
+  <p><b>Noise.</b> Each cooling unit is one point of noise. Above 3, trust slowly drops and residents complain. Noise barriers halve the noise.</p>`)},
+{id:'defects',t:['Скрытый брак','Hidden defects'],b:()=>_0x1ca(
+`<p>Иногда сервер приезжает с браком, который не видно: он работает как обычный, а через 18–90 часов отказывает. Если на нём сидит клиент, начинается простой.</p>
+  <ul><li>Шанс брака: отечественный — 3%, импорт — 6%, б/у — 18%. Новость «партия брака» удваивает его на 3 дня.</li>
+  <li><b>Гарантия:</b> отказавший по браку отечественный или импортный сервер чинят бесплатно. У б/у гарантии нет.</li>
+  <li><b>Проверка</b> в окне стойки стоит ${_0x203(5000)} и находит брак в 85% случаев. Каждый сервер проверяется один раз.</li>
+  <li><b>Стенд входного контроля</b> (исследование) проверяет каждый новый сервер сам.</li>
+  <li>Найденный брак можно <b>вернуть поставщику</b>: отечественный и импорт — полная цена, б/у — половина.</li></ul>`,
+`<p>Sometimes a server arrives with a defect you cannot see: it works like any other and fails 18–90 hours later. If a client uses it, downtime begins.</p>
+  <ul><li>Defect chance: domestic 3%, import 6%, used 18%. The “defective batch” news doubles it for 3 days.</li>
+  <li><b>Warranty:</b> a domestic or imported server that failed from a defect is repaired for free. Used hardware has no warranty.</li>
+  <li><b>Testing</b> in the rack window costs ${_0x203(5000)} and catches a defect 85% of the time. Each server can be tested once.</li>
+  <li>The <b>Incoming inspection bench</b> research tests every new server automatically.</li>
+  <li>A found defect can be <b>returned to the supplier</b>: domestic and import get a full refund, used gets half.</li></ul>`)},
+{id:'money',t:['Деньги и проигрыш','Money and losing'],b:()=>_0x1ca(
+`<p>Каждый час ты получаешь оплату от клиентов и платишь за электричество и штрафы за простой. Итог виден в плитке «За последний час».</p>
+  <p>В минус уходить можно, но если долг превысит <b>${_0x203(150000)}</b>, дата-центр закрывается и игра заканчивается.</p>
+  <p>Если денег нет, а давление СМИ растёт, помогут бесплатные публичные извинения во вкладке «Пресса». В событиях всегда остаётся хотя бы один вариант, который можно выбрать.</p>`,
+`<p>Every hour you get paid by clients and pay for power and downtime fines. The result shows in the Last hour tile.</p>
+  <p>You can go into debt, but if it passes <b>${_0x203(150000)}</b>, the data center closes and the game is over.</p>
+  <p>If you are broke while media pressure grows, use the free public apology in the Press tab. Events always leave at least one choice you can pick.</p>`)}
+];
+let _0x271='basics',_0x270=null;
+function _0x234(id,from){
+if(id)_0x271=id;
+if(from!==undefined){_0x270=from;if(from==='game'||from==='still')_0x237()}
+const sec=_0x1d5.find(w=>w.id===_0x271)||_0x1d5[0];
+_0x22e(`<div class="row"><h2>${_0x1ca('Справочник','Guide')}</h2><button class="btn sm" data-act="wikiclose">${_0x1ca('Закрыть','Close')}</button></div>
+  <div class="wiki"><nav class="wnav" aria-label="${_0x1ca('Разделы','Sections')}">${_0x1d5.map(w=>`<button data-act="wikisec" data-id="${w.id}" aria-current="${w.id===sec.id}">${_0x1b6(w.t)}</button>`).join('')}</nav>
+  <div class="wbody"><h3>${_0x1b6(sec.t)}</h3>${sec.b()}</div></div>`);
+const cur=_0x1a0('#mbox .wnav [aria-current="true"]');if(cur)cur.focus();
+}
+function _0x1f4(){
+_0x1f3();const f=_0x270;_0x270=null;
+if(f==='pause')_0x230();else{_0x24e();if(!_0x20f)_0x248()}
+}
+function _0x231(){
+_0x237();
+const lab={done:['Готово','Done','ok'],next:['Следующее','Next','run'],vote:['Голосование','Vote','vote'],idea:['Идеи','Ideas','']};
+_0x22e(`<h2>${_0x1ca('Планы разработки','Roadmap')}</h2>
+  <p>${_0x1ca('Куда движется игра. Планы могут меняться, особенно после ваших отзывов.','Where the game is heading. Plans may change, especially after your feedback.')}</p>
+  <div class="roadlist">${_0x1c5.map(r=>{const l=lab[r.s];return `<div class="card"><div class="row"><span class="name">${r.v?'v'+r.v:_0x1ca('Дальше','Later')}</span>${l[2]?`<span class="pill ${l[2]}">${_0x1ca(l[0],l[1])}</span>`:`<span class="tag">${_0x1ca(l[0],l[1])}</span>`}</div><span class="meta">${_0x1b6(r.t)}</span></div>`}).join('')}</div>
+  <div class="row" style="justify-content:flex-end"><a class="btn" href="${_0x1ae}#comments" target="_blank" rel="noopener">${_0x1ca('Оставить отзыв','Leave feedback')}</a><button class="btn pri" data-act="mclose">${_0x1ca('Закрыть','Close')}</button></div>`);
+}
+function _0x218(){
+if(_0x1c6.media>=100)return _0x1ca('Бойкот: заказов вдвое меньше, клиенты уходят, репутация тает','Boycott: half the offers, clients leave, reputation melts');
+if(_0x1c6.media>=80)return _0x1ca('Травля: крупных заказов нет, клиенты уходят','Press campaign: no big offers, clients leave');
+if(_0x1c6.media>=60)return _0x1ca('Клиенты нервничают: оплата −15%','Clients are nervous: pay −15%');
+return '';
+}
+function _0x219(){
+if(_0x1c6.media<80){_0x1c6.nextLeave=_0x1c6.tick+12;return}
+if(_0x1c6.media>=100)_0x1c6.rep=Math.max(0,_0x1c6.rep-.3);
+if(_0x1c6.tick>=(_0x1c6.nextLeave||0)){
+_0x1c6.nextLeave=_0x1c6.tick+_0x253(24,36);
+const vic=_0x1c6.contracts.filter(k=>k.kind!=='miner');
+if(vic.length){const k=_0x239(vic),n=_0x228(k);press(_0x1a7,[`${n[0]} уходит из ЦОД на фоне скандала`,`${n[1]} leaves the data center amid the scandal`],false);_0x1ff(k,_0x1ca(`${_0x227(k)} ушёл из-за травли в прессе`,`${_0x227(k)} left because of the press campaign`),3)}
+}
+}
+function _0x23c(){
+if(!_0x1c6.press)return;
+for(const k in _0x1c6.press)_0x1c6.press[k].rel*=.998;
+_0x1ea();
+if(_0x1c6.press.volt.rel>=30&&_0x240()>0&&_0x1c6.nextInspect>_0x1c6.tick&&_0x1c6.nextInspect-_0x1c6.tick<=12&&_0x1c6.tipFor!==_0x1c6.nextInspect){
+_0x1c6.tipFor=_0x1c6.nextInspect;
+press(_0x1d3,['Слив от Инсайдера: к местному ЦОД едет проверка','Tip from Insider: inspectors are heading to the local data center'],true);
+log(_0x1ca('Инсайдер предупредил: в ближайшие 12 часов придёт проверка. Наведи порядок!','Insider tipped you off: an inspection is coming within 12 hours. Tidy up!'),'warn');
+}
+}
+const _0x228=o=>Array.isArray(o.name)?o.name:typeof o.name==='string'?[o.name,o.name]:[_0x1b4[o.kind].names[0][o.name],_0x1b4[o.kind].names[1][o.name]];
+function press(src,h,good,dm=0,cd=0){
+if(!_0x1c6.news)return;
+if(cd){if(_0x1c6.tick<(_0x1c6.pressCd||0))return;_0x1c6.pressCd=_0x1c6.tick+cd}
+_0x1c6.news.unshift({t:_0x1c6.tick,src,h,good});if(_0x1c6.news.length>20)_0x1c6.news.length=20;
+if(dm){const o=_0x235(src);let m=1;if(o&&_0x1c6.press){const v=_0x1c6.press[o].rel;m=dm>0?(v<=-30?1.5:v>=30?.6:1):(v>=30?1.5:v<=-30?.6:1)}_0x1c6.media=_0x1f0(_0x1c6.media+dm*m)}
+}
+function _0x21b(s){
+const D={trust:50,media:10,fx:[],pend:[],news:[],evLast:{},cd:{},ev:null,nextEvent:(s.tick||0)+72,press:{city:{rel:0,mem:[]},stack:{rel:0,mem:[]},volt:{rel:0,mem:[]}},flags:{},promise:null,inv:null,market:[],nextWorld:(s.tick||0)+12,worldLast:{},hall:{mem:[]},task:null,taskOffer:null,nextTask:(s.tick||0)+40,perk:false};
+for(const k in D)if(s[k]==null)s[k]=D[k];
+while(s.goals.length<_0x1af.length)s.goals.push(false);
+return s;
+}
+function _0x1ef(){
+_0x1c6.fx=_0x1c6.fx.filter(f=>{if(f.until<=_0x1c6.tick){log(_0x1ca('Эффект закончился: ','Effect ended: ')+_0x1b6(f.n),'ok');return false}return true});
+let dm=-.12+_0x1c6.contracts.filter(k=>k.kind==='miner').length*.05;
+if(!_0x1e3())dm+=.25;
+if(_0x1c6.power.it&&_0x23e()>1.7)dm+=.08;
+_0x1c6.media=_0x1f0(_0x1c6.media+dm);
+_0x1c6.trust=_0x1f0(_0x1c6.trust+(50-_0x1c6.trust)*.002);
+_0x23c();
+_0x272();
+_0x219();
+_0x26a();
+}
+function _0x1e4(e){
+if(!e)return;
+if(e.money)_0x1c6.money+=e.money;
+if(e.rep)_0x1c6.rep=_0x1f0(_0x1c6.rep+e.rep);
+if(e.trust)_0x1c6.trust=_0x1f0(_0x1c6.trust+e.trust);
+if(e.media)_0x1c6.media=_0x1f0(_0x1c6.media+e.media);
+if(e.fx){const f=_0x1ad[e.fx];_0x1c6.fx.push({kind:f.kind,val:f.val,until:_0x1c6.tick+f.hours,n:f.n})}
+if(e.cancelMiners)_0x1c6.contracts.filter(k=>k.kind==='miner').forEach(k=>_0x204(k));
+if(e.later&&Math.random()<e.later.p)_0x1c6.pend.push({id:e.later.id,at:_0x1c6.tick+_0x253(e.later.min,e.later.max)});
+if(e.rel)for(const k in e.rel)_0x1e1(k,e.rel[k]);
+if(e.mem)_0x1e0(e.mem[0],e.mem[1]);
+if(e.hmem)_0x1df(e.hmem);
+if(e.flag)_0x1c6.flags[e.flag]=true;
+if(e.unflag)_0x1c6.flags[e.unflag]=false;
+if(e.promise&&!_0x1c6.promise){const P=_0x1bc[e.promise];_0x1c6.promise={id:e.promise,outlet:P.outlet,until:_0x1c6.tick+P.hours}}
+if(e.inv){_0x1c6.inv={soft:!!e.inv.soft};_0x1c6.pend.push({id:'volt_publish',at:_0x1c6.tick+_0x253(36,60)})}
+_0x263();
+}
+function _0x1fe(e,note){
+e=e||{};const p=[];
+const s=(v,good,label)=>`<em class="${good?'g':'b'}">${label} ${v>0?'+':'−'}${Math.abs(v)}</em>`;
+if(e.money)p.push(`<em class="${e.money>0?'g':'b'}">${e.money>0?'+':'−'}${_0x203(Math.abs(e.money))}</em>`);
+if(e.trust)p.push(s(e.trust,e.trust>0,_0x1ca('Доверие','Trust')));
+if(e.rep)p.push(s(e.rep,e.rep>0,_0x1ca('Репутация','Reputation')));
+if(e.media)p.push(s(e.media,e.media<0,_0x1ca('Давление СМИ','Media pressure')));
+if(e.fx)p.push(`<em class="b">${_0x208(_0x1ad[e.fx])}, ${_0x20e(_0x1ad[e.fx].hours)}</em>`);
+if(e.cancelMiners)p.push(`<em class="b">${_0x1ca('Майнеры уйдут','Miners leave')}</em>`);
+if(e.rel)for(const k in e.rel)p.push(`<em class="${e.rel[k]>0?'g':'b'}">${_0x1b6(_0x1bb[k].n)} ${e.rel[k]>0?'+':'−'}${Math.abs(e.rel[k])}</em>`);
+if(e.promise)p.push(`<em class="r">${_0x1ca('Обещание','Promise')}: ${_0x1b6(_0x1bc[e.promise].n)}</em>`);
+if(e.inv)p.push(`<em class="r">${_0x1ca('Расследование продолжится','The investigation goes on')}</em>`);
+if(note)p.push(`<em class="r">${_0x1b6(note)}</em>`);
+return p.join(' · ')||`<em>${_0x1ca('Без последствий','No effect')}</em>`;
+}
+function _0x23a(){
+const ok=_0x1ab.filter(e=>!e.only&&e.cond()&&_0x1c6.tick-(_0x1c6.evLast[e.id]??-99999)>=(e.cool||96));
+if(!ok.length)return null;
+const w=e=>(typeof e.w==='function'?e.w():(e.w||1))*(e.cat==='media'?1+_0x1c6.media/40:1);
+let r=Math.random()*ok.reduce((s,e)=>s+w(e),0);
+return (ok.find(e=>(r-=w(e))<0)||ok[0]).id;
+}
+function _0x215(){
+if(!_0x1c6||_0x1c6.dead||_0x1c6.ev||_0x1c6.tut>=0||_0x1c6.tick<30||!_0x20f)return;
+if(_0x1c6.taskOffer&&!_0x1c6.taskOffer.seen&&_0x1a0('#modal').hidden){_0x1c6.taskOffer.seen=1;_0x237();_0x233();return}
+if(_0x1c6.tick<(_0x1c6.nextDecision||0))return;
+let id=null;
+const p=_0x1c6.pend.find(x=>x.at<=_0x1c6.tick);
+if(p){_0x1c6.pend=_0x1c6.pend.filter(x=>x!==p);id=p.id}
+else if(_0x1c6.media>=80&&_0x1c6.tick-(_0x1c6.evLast.scandal??-99999)>=144)id='scandal';
+else if(_0x1c6.tick>=_0x1c6.nextEvent){_0x1c6.nextEvent=_0x1c6.tick+_0x253(84,132);id=_0x23a()}
+if(id)_0x202(id);
+}
+function _0x202(id){
+if(!_0x1ac[id])return;
+_0x237();_0x1c6.nextDecision=_0x1c6.tick+48;_0x1c6.evLast[id]=_0x1c6.tick;_0x1c6.ev={id,res:null};
+_0x254();_0x22d();
+}
+function _0x1eb(ev,i){
+const ok=ev.ch.map(c=>{const cost=c.e&&c.e.money<0?-c.e.money:0;return !((cost>0&&_0x1c6.money<cost)||(c.e&&c.e.promise&&_0x1c6.promise))});
+return ok[i];
+}
+function _0x22d(){
+const ev=_0x1ac[_0x1c6.ev.id],res=_0x1c6.ev.res;
+const head=`<div class="evtop"><span class="evcat ${ev.cat}">${_0x1b6(_0x1a5[ev.cat])}</span><span class="evsrc">${_0x1b6(ev.src)}${ev.out?` · ${_0x1b6(_0x1bb[ev.out].n)}: ${_0x242(_0x1c6.press[ev.out].rel).toLowerCase()}`:''} · ${_0x1f2(_0x1c6.tick)}</span></div><h2>${_0x1b6(ev.title)}</h2>`;
+if(!res){
+_0x22e(`<div class="ev">${head}<blockquote>${_0x1b6(_0x206(ev.text))}</blockquote><div class="choices">${ev.ch.map((c,i)=>{
+const cost=c.e&&c.e.money<0?-c.e.money:0,dis=!_0x1eb(ev,i),pdis=dis&&!!(c.e&&c.e.promise&&_0x1c6.promise);
+return `<button class="choice" data-act="evchoice" data-c="${i}" ${dis?'disabled':''}><b>${_0x1b6(c.t)}</b><span>${pdis?`<em class="b">${_0x1ca('У тебя уже есть активное обещание','You already have an active promise')}</em>`:dis?`<em class="b">${_0x1ca('Не хватает денег','Not enough money')}: ${_0x203(cost)}</em>`:_0x1fe(c.e,c.note)}</span></button>`;
+}).join('')}</div><button class="btn" data-act="evinspect">${_0x1ca('Осмотреть ЦОД','Inspect facility')}</button><p class="hint">${_0x1ca('Игра на паузе, пока вы не примете решение.','The game is paused until you decide.')}</p></div>`);
+}else{
+_0x22e(`<div class="ev">${head}<p class="result">${_0x1b6(res.r)}</p><div class="choice" style="cursor:default"><span>${_0x1fe(res.e)}</span></div><div class="row" style="justify-content:flex-end"><button class="btn pri" data-act="evdone">${_0x1ca('Продолжить','Continue')}</button></div></div>`);
+}
+}
+function _0x1ec(i){
+if(!_0x1c6.ev||_0x1c6.ev.res)return;
+const ev=_0x1ac[_0x1c6.ev.id],c=ev.ch[i];if(!c)return;
+if(!_0x1eb(ev,i))return;
+const out=c.go?c.go():{e:c.e,r:c.r,bad:c.bad,h:c.h};
+_0x1e4(out.e);
+_0x1c6.news.unshift({t:_0x1c6.tick,src:ev.src,h:out.h||ev.h,good:out.h?!out.bad:!!ev.g});if(_0x1c6.news.length>20)_0x1c6.news.length=20;
+log(`${_0x1b6(ev.title)}: ${_0x1b6(c.t)}`,out.bad?'crit':'');
+_0x1c6.stats.events=(_0x1c6.stats.events||0)+1;
+_0x1c6.ev.res={r:out.r,e:out.e||{}};
+_0x1e9();_0x244();_0x254();_0x22d();
+}
+function _0x201(){_0x1c6.ev=null;_0x1f3();_0x1e2();_0x24e();_0x216()}
+function _0x1ed(id){
+const a=_0x1a1.find(x=>x.id===id);if(!a||(a.cost>0&&_0x1c6.money<a.cost)||(_0x1c6.cd[id]||0)>_0x1c6.tick)return;
+_0x1c6.money-=a.cost;_0x1c6.cd[id]=_0x1c6.tick+a.cd;const out=a.go();_0x1e4(out.e);log(_0x1b6(out.r),out.bad?'crit':'ok');_0x1e2();
+}
+function _0x236(k){
+const o=_0x1bb[k],v=Math.round(_0x1c6.press[k].rel),col=v<=-15?'var(--crit)':v>=15?'var(--ok)':'var(--muted)',mem=_0x1c6.press[k].mem;
+return `<div class="card"><div class="row"><span class="name">${_0x1b6(o.n)}</span><span class="tag">${_0x1b6(o.tag)}</span></div>
+  <span class="meta">${_0x1b6(o.who)}</span>
+  <div class="rel"><div class="relbar"><i style="left:${(v+100)/2}%;background:${col}"></i></div><div class="row"><span class="relk" style="color:${col}">${_0x242(v)}</span><span class="meta">${v>0?'+':''}${v}</span></div></div>
+  <span class="meta">${_0x1ca('Ценит','Values')}: <b>${_0x1b6(o.likes)}</b></span>
+  <span class="meta">${_0x1ca('Не терпит','Hates')}: <b>${_0x1b6(o.hates)}</b></span>
+  ${mem.length?`<div class="mem">${mem.map(m=>`<span>${_0x1ca('Помнит','Remembers')}: ${_0x1b6(m.x)} · ${_0x1f2(m.t)}</span>`).join('')}</div>`:''}</div>`;
+}
+function _0x1ee(){
+const md=Math.round(_0x1c6.media),mc=md>=60?'var(--crit)':md>=30?'var(--warn)':'var(--ok)';
+const mood=md>=60?_0x1ca('Пресса вас травит','The press is hounding you'):md>=30?_0x1ca('Пресса настороже','The press is wary'):_0x1ca('Пресса спокойна','The press is calm');
+return `
+  <div class="gauge"><div class="row"><span class="k">${_0x1ca('Давление СМИ','Media pressure')} · ${mood}</span><b style="color:${mc}">${md}</b></div><div class="bar"><i style="width:${md}%;background:${mc}"></i></div>
+  <p class="hint">${_0x1ca('Растёт от аварий и скандалов, спадает от хороших новостей и со временем.','Grows with outages and scandals, drops with good news and over time.')} <button class="btn sm" data-act="wiki" data-id="media">${_0x1ca('Подробнее','Learn more')}</button></p></div>
+  ${_0x1c6.promise?`<div class="card warncard"><span class="name">${_0x1ca('Твоё обещание','Your promise')}: ${_0x1b6(_0x1bc[_0x1c6.promise.id].n)}</span><span class="meta">${_0x1b6(_0x1bb[_0x1c6.promise.outlet].n)} · ${_0x1ca('проверит через','checks in')} ${_0x20e(_0x1c6.promise.until-_0x1c6.tick)}</span></div>`:''}
+  ${_0x1c6.inv?`<div class="card warncard"><span class="name">${_0x1ca('Инсайдер ведёт расследование','Insider is investigating')}</span><span class="meta">${_0x1ca('Он ищет майнеров, ложь и высокий PUE. Исправь, что можешь, до публикации.','He is looking for miners, lies and high PUE. Fix what you can before it goes out.')}</span></div>`:''}
+  ${_0x21c().length?`<h2 style="margin-top:4px">${_0x1ca('Рынок сейчас','Market now')}</h2><div class="effects">${_0x21c().map(m=>{const M=_0x1b7[m.id],c=M.good?'var(--ok)':'var(--warn)';return `<span class="eff" style="border-color:${c};color:${c}">${_0x1b6(M.n)} · ${_0x1ca('ещё','left')} ${_0x20e(m.until-_0x1c6.tick)}</span>`}).join('')}</div>`:''}
+  <h2 style="margin-top:4px">${_0x1ca('Издания','Outlets')}</h2>
+  ${['city','stack','volt'].map(_0x236).join('')}
+  <button class="btn sm" data-act="wiki" data-id="outlets" style="justify-self:start">${_0x1ca('Как работают издания','How outlets work')}</button>
+  <h2 style="margin-top:4px">${_0x1ca('Связи с прессой','Press relations')}</h2>
+  ${_0x1a1.map(a=>{const left=(_0x1c6.cd[a.id]||0)-_0x1c6.tick,can=left<=0&&(a.cost===0||_0x1c6.money>=a.cost);
+return `<div class="card"><div class="row"><span class="name">${_0x1b6(a.n)}</span><button class="btn sm ${can?'pri':''}" data-act="city" data-id="${a.id}" ${can?'':'disabled'}>${left>0?_0x1ca('через ','in ')+_0x20e(left):(a.cost?_0x203(a.cost):_0x1ca('Бесплатно','Free'))}</button></div><span class="meta">${_0x1b6(a.d)}</span></div>`}).join('')}
+  <h2 style="margin-top:4px">${_0x1ca('Лента новостей','News feed')}</h2>
+  ${_0x1c6.news.length?`<ul class="news">${_0x1c6.news.map(n=>`<li><span class="src"><i class="${n.tone==='n'?'n':n.good?'g':''}"></i>${_0x1b6(n.src)} · ${_0x1f2(n.t)}</span><span class="hl">${_0x1b6(n.h)}</span></li>`).join('')}</ul>`:`<p class="empty">${_0x1ca('О вас пока не пишут. Скоро напишут.','Nobody writes about you yet. They will soon.')}</p>`}`;
+}
+
+const _0x1d2='0.5.5.5';
+const _0x1ae=(()=>{try{const r=document.referrer;if(/^https:\/\/[a-z0-9-]+\.itch\.io\/[^/?#]+/.test(r))return r.split(/[?#]/)[0]}catch(e){}return '\x68\x74\x74\x70\x73\x3a\x2f\x2f\x70\x61\x76\x65\x6c\x33\x37\x2e\x69\x74\x63\x68\x2e\x69\x6f\x2f\x64\x61\x74\x61\x2d\x63\x65\x6e\x74\x65\x72\x2d\x73\x69\x6d\x75\x6c\x61\x74\x6f\x72'})();
+let _0x222=false,_0x238=false,_0x252=null,_0x24f=null,_0x256=false;
+function _0x237(){
+if(_0x20f&&_0x1c6&&!_0x1c6.dead&&!_0x1c6.ev&&speed>0){
+_0x23d=speed;
+_0x25a(0);
+_0x222=true;
+}
+}
+function _0x24e(){
+if(_0x222){
+_0x222=false;
+if(_0x20f&&_0x1c6&&!_0x1c6.dead&&!_0x1c6.ev)_0x25a(_0x23d||1);
+}
+}
+function _0x1fd(){
+const br=(navigator.userAgent.match(/(YaBrowser|Firefox|Edg|OPR|Chrome|Safari)\/[\d.]+/)||['browser'])[0];
+return `v${_0x1d2} · ${_0x1c6&&_0x20f?_0x1f2(_0x1c6.tick):'menu'} · ${lang.toUpperCase()} · ${innerWidth}×${innerHeight} · ${br}`;
+}
+function _0x22c(){
+_0x237();
+_0x22e(`<h2>${_0x1ca('Нашли баг?','Found a bug?')}</h2>
+  <p>${_0x1ca('Спасибо, что помогаете! Напишите в комментариях под окном игры:','Thanks for helping! Leave a comment below the game window:')}</p>
+  <ol class="bugsteps"><li>${_0x1ca('что вы делали','what you were doing')}</li><li>${_0x1ca('что случилось','what happened')}</li><li>${_0x1ca('что должно было случиться','what you expected')}</li></ol>
+  <p>${_0x1ca('И добавьте эту строчку, она поможет найти ошибку. Скриншот тоже очень помогает.','And add this line, it helps track the bug down. A screenshot helps a lot too.')}</p>
+  <div class="diag"><code id="diagtxt">${_0x1fd()}</code><button class="btn sm" data-act="copydiag">${_0x1ca('Копировать','Copy')}</button></div>
+  <div class="row" style="justify-content:flex-end"><a class="btn" href="${_0x1ae}#comments" target="_blank" rel="noopener">${_0x1ca('Открыть страницу игры','Open the game page')}</a><button class="btn pri" data-act="bugclose">${_0x1ca('Закрыть','Close')}</button></div>`);
+}
+function _0x216(){
+if(_0x1c8.fbDone||!_0x1c6||!_0x20f||_0x1c6.tut>=0||(_0x1c6.stats.events||0)<(_0x1c8.fbAt||2))return;
+const box=_0x1a0('#toast');if(!box.hidden)return;
+box.innerHTML=`<p><b>${_0x1ca('До какого дня дотянул?','What day did you reach?')}</b> ${_0x1ca('Черкани в комментариях под игрой, до какого дня дошёл и что первым пошло не так — перегрев, пресса или брак.','Drop a quick comment below: what day did you reach and what broke first — heat, the press, or a defect?')}</p>
+  <div class="row" style="justify-content:flex-end"><button class="btn sm" data-act="fbno">${_0x1ca('Не сейчас','Not now')}</button><a class="btn sm pri" href="${_0x1ae}#comments" target="_blank" rel="noopener" data-act="fbyes">${_0x1ca('Оставить отзыв','Leave feedback')}</a></div>`;
+box.hidden=false;
+}
+
+const _0x1d0=[
+{text:['Это твой машинный зал в изометрическом виде. Пока идёт обучение, время стоит, так что не торопись. Инструмент «Стойка» уже выбран, он же клавиша 1.','This is your server hall in an isometric view. Time is frozen during the tutorial, so take your time. The Rack tool is already selected, it is also key 1.'],target:'[data-tool="rack"]',btn:['Дальше','Next']},
+{text:['Поставь стойку на любую плитку зала.','Place the rack on any floor tile.'],target:'#floor',done:()=>_0x1c6.grid.some(_0x212)},
+{text:['Стойка пока пустая. Выбери «CPU». Поставщик уже стоит «Отечественный», поэтому сервер приедет сразу.','The rack is empty. Pick CPU. The supplier is set to Domestic, so the server arrives instantly.'],target:'[data-tool="cpu"]',enter:()=>{sup='dom'},done:()=>tool==='cpu'||_0x1c6.grid.some(c=>_0x212(c)&&c.mods.some(m=>m&&m.type==='cpu'))},
+{text:['Поставь в стойку два CPU-узла: нажми на стойку два раза или используй кнопки «+CPU» в окне стойки.','Install two CPU nodes in the rack: click the rack twice or use the +CPU buttons in the rack window.'],target:'#floor',done:()=>_0x1c6.grid.some(c=>_0x212(c)&&c.mods.filter(m=>m&&m.type==='cpu'&&_0x1e7(m)).length>=2)},
+{text:['Сервера греются. Выбери «Кондиционер» и поставь его вплотную к стойке, по диагонали тоже можно.','Servers produce heat. Pick the Cooling unit and place it right next to the rack, diagonals work too.'],target:'[data-tool="crac"]',done:()=>_0x1c6.grid.some((c,i)=>_0x212(c)&&_0x1c6.grid.some((d,j)=>d&&d.t==='crac'&&_0x224(i,j)))},
+{text:['Теперь возьми заказ майнеров на 2 CPU во вкладке «Заказы».','Now take the mining contract for 2 CPU in the Orders tab.'],target:'#sidepanel',enter:()=>{tab='orders'},done:()=>_0x1c6.contracts.length>0},
+{text:['Контракт подписан! Деньги пойдут, как только закончится обучение и запустится время. Вверху видно мощность, PUE и температуру. PUE показывает, сколько энергии уходит сверх серверов. Пока серверов мало, он высокий, это нормально. Если серверу не хватит холода или тока, клиент начнёт штрафовать.','Contract signed! Money starts flowing once the tutorial ends and time starts. The top bar shows power, PUE and temperature. PUE shows how much power goes beyond the servers themselves. With few servers it is high, that is normal. If a server runs out of cooling or power, the client starts fining you.'],target:'#stats',btn:['Понятно','Got it']},
+{text:['В «Исследованиях» открываются GPU, банки, госзаказы и улучшения.','Research unlocks GPUs, banks, government contracts and upgrades.'],target:'#sidepanel',enter:()=>{tab='research'},btn:['Дальше','Next']},
+{text:['А это «Пресса». Журналисты следят за твоим ЦОД: простои и перегрев поднимают давление СМИ, хорошие новости его снижают. Иногда пресса будет приходить с вопросами, и что ответить, решать тебе. Каждое из трёх изданий запоминает твои ответы. Если что-то непонятно, загляни в «Справочник» вверху. Удачи!','This is the Press tab. Reporters watch your data center: downtime and overheating raise media pressure, good news lowers it. Sometimes the press will come with questions, and you decide how to answer. Each of the three outlets remembers your answers. If anything is unclear, open the Guide at the top. Good luck!'],target:'#sidepanel',enter:()=>{tab='city'},btn:['Начать играть','Start playing']}
+];
+function _0x26c(){
+let guard=0;
+while(_0x1c6&&_0x1c6.tut>=0&&_0x1c6.tut<_0x1d0.length&&_0x1d0[_0x1c6.tut].done&&_0x1d0[_0x1c6.tut].done()&&guard++<10){_0x1c6.tut++;if(_0x1d0[_0x1c6.tut]&&_0x1d0[_0x1c6.tut].enter)_0x1d0[_0x1c6.tut].enter()}
+if(_0x1c6&&_0x1c6.tut>=_0x1d0.length)_0x1c6.tut=-1;
+}
+function _0x26d(){if(_0x1c6.tut<0)return;_0x1c6.tut++;if(_0x1c6.tut>=_0x1d0.length)_0x1c6.tut=-1;else if(_0x1d0[_0x1c6.tut].enter)_0x1d0[_0x1c6.tut].enter();_0x244();_0x254()}
+function _0x245(){
+document.querySelectorAll('.spot').forEach(e=>e.classList.remove('spot'));
+const box=_0x1a0('#coach'),on=_0x20f&&_0x1c6&&_0x1c6.tut>=0;
+document.body.classList.toggle('tutoring',!!on);
+if(!on){box.hidden=true;return}
+const st=_0x1d0[_0x1c6.tut];box.hidden=false;
+box.innerHTML=`<div class="row"><span>${_0x1ca('Обучение · шаг','Tutorial · step')} ${_0x1c6.tut+1} ${_0x1ca('из','of')} ${_0x1d0.length}</span><button class="btn sm" data-act="tutskip">${_0x1ca('Пропустить','Skip')}</button></div>
+    <p>${_0x1b6(st.text)}</p>${st.btn?`<div class="row" style="justify-content:flex-end"><button class="btn pri" data-act="tutnext">${_0x1b6(st.btn)}</button></div>`:''}`;
+const t=document.querySelector(st.target);if(t)t.classList.add('spot');
+}
+
+const floor=_0x1a0('#floor');
+for(let i=0;i<_0x1ba;i++){const b=document.createElement('button');b.className='cell';b.id='c'+i;b.dataset.i=i;floor.appendChild(b)}
+floor.addEventListener('click',e=>{const b=e.target.closest('[data-iso-i]');if(b)_0x1f1(+b.dataset.isoI)});
+floor.addEventListener('mouseover',e=>{const b=e.target.closest('[data-iso-i]');const h=b?+b.dataset.isoI:null;if(h!==_0x20d){_0x20d=h;_0x246()}});
+floor.addEventListener('mouseleave',()=>{_0x20d=null;_0x246()});
+floor.addEventListener('keydown',e=>{const b=e.target.closest('[data-iso-i]');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();_0x1f1(+b.dataset.isoI)}});
+const _0x1a4='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg>';
+function _0x220(c,m){
+if(!_0x1e7(m))return _0x1ca(`в пути ${m.arrive-_0x1c6.tick} ч`,`in transit ${m.arrive-_0x1c6.tick}h`);
+if(m.broken)return _0x1ca('сломан','broken');
+if(m.found)return _0x1ca('брак найден','defect found');
+if(c.over)return _0x1ca('перегрев','overheated');
+if(c.nopower)return _0x1ca('нет питания','no power');
+const k=m.client!=null&&_0x1c6.contracts.find(x=>x.id===m.client);
+return (k?_0x23b(_0x227(k)):_0x1ca('свободен','free'))+(m.tested?_0x1ca(' · проверен',' · tested'):'');
+}
+function _0x241(c){
+if(c.over||c.nopower||c.mods.some(m=>m&&m.broken))return'down';
+if(c.temp>38)return'warm';return'';
+}
+function _0x274(){
+if(!_0x1c6)return;
+const W=760,H=510,tw=82,th=41,ox=340,oy=112;
+const pt=(x,y)=>[ox+(x-y)*tw/2,oy+(x+y+1)*th/2];
+const poly=(pts,fill,stroke='none',sw=1,extra='')=>`<polygon points="${pts.map(p=>p.join(',')).join(' ')}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" ${extra}/>`;
+const line=(a,b,color,width=1,opacity=1)=>`<path d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}" fill="none" stroke="${color}" stroke-width="${width}" opacity="${opacity}"/>`;
+let out=[`<svg class="iso-scene" viewBox="0 0 ${W} ${H}" role="img" aria-label="Isometric data center floor" xmlns="http://www.w3.org/2000/svg">`,
+`<defs><linearGradient id="isoFloor" x2="0" y2="1"><stop stop-color="#172a40"/><stop offset="1" stop-color="#0c1929"/></linearGradient><linearGradient id="isoRack" x2="1" y2="1"><stop stop-color="#203c5a"/><stop offset="1" stop-color="#0c1726"/></linearGradient><filter id="isoGlow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`];
+const p00=pt(-.5,-.5),p80=pt(7.5,-.5),p86=pt(7.5,5.5),p06=pt(-.5,5.5);
+// Back and side walls, then the raised floor.
+out.push(poly([[p00[0],p00[1]-82],[p80[0],p80[1]-82],p80,p00],'#101f32','#294965',1.2));
+out.push(poly([[p00[0],p00[1]-82],p00,p06,[p06[0],p06[1]-82]],'#0c192a','#294965',1.2));
+out.push(poly([p00,p80,p86,p06],'url(#isoFloor)','#31516f',1.4));
+// Continuous raised-floor fascia: the front edges are solid, without the old triangular gap.
+const drop=13;
+out.push(poly([p06,p86,[p86[0],p86[1]+drop],[p06[0],p06[1]+drop]],'#091522','#33536f',1.3));
+out.push(poly([p80,p86,[p86[0],p86[1]+drop],[p80[0],p80[1]+drop]],'#0b1a2c','#33536f',1.3));
+out.push(line([p06[0],p06[1]+3],[p86[0],p86[1]+3],'#56c6e6',1,.25));
+// Structural pillars and soft blue wall framing.
+for(const corner of [p00,p80,p06]){
+ out.push(poly([[corner[0]-3,corner[1]-84],[corner[0]+3,corner[1]-84],[corner[0]+3,corner[1]],[corner[0]-3,corner[1]]],'#152d45','#345b7b',.8));
+}
+for(let k=1;k<8;k++){
+ const a=pt(k-.5,-.5),b=[a[0],a[1]-82];
+ out.push(line(a,b,'#29435c',.7,.48));
+}
+for(let k=1;k<6;k++){
+ const a=pt(-.5,k-.5),b=[a[0],a[1]-82];
+ out.push(line(a,b,'#29435c',.7,.48));
+}
+
+// Wall light strips and a restrained room label.
+out.push(line([p00[0]+5,p00[1]-73],[p80[0]-5,p80[1]-73],'#56c6e6',2,.8),line([p00[0]+5,p00[1]-70],[p80[0]-5,p80[1]-70],'#3d7bd9',1,.55));
+out.push(`<text x="466" y="83" fill="#56c6e6" opacity=".8" font-family="JetBrains Mono,monospace" font-size="15" letter-spacing="3">DATA HALL · DC-01</text>`);
+// Floor tiles, sorted in depth order.
+for(let sum=0;sum<=13;sum++)for(let y=0;y<6;y++){const x=sum-y;if(x<0||x>=8)continue;const c=pt(x,y),pts=[[c[0],c[1]-th/2],[c[0]+tw/2,c[1]],[c[0],c[1]+th/2],[c[0]-tw/2,c[1]]];
+const tile=_0x1c6.grid[y*8+x],fill=tile&&tile.t==='crac'&&!tile.nopower?'#17394b':(x+y)%2?'#13283f':'#11243a';
+out.push(poly(pts,fill,'#34536d',.85));
+if((x+y)%3===0)out.push(`<circle cx="${c[0]}" cy="${c[1]-th/2+4}" r="1.15" fill="#47718b" opacity=".55"/>`);
+}
+// Floor overlays are drawn before opaque equipment; each object owns its hit target.
+const zones=new Set(),preview=new Set();
+if(_0x25c)_0x1c6.grid.forEach((c,i)=>{if(c&&c.t==='crac'&&!c.nopower)_0x1c6.grid.forEach((_,j)=>{if(_0x224(i,j))zones.add(j)})});
+if(_0x20d!=null&&((tool==='crac'&&!_0x1c6.grid[_0x20d])||(_0x1c6.grid[_0x20d]&&_0x1c6.grid[_0x20d].t==='crac')))_0x1c6.grid.forEach((_,j)=>{if(_0x224(_0x20d,j))preview.add(j)});
+const hit=i=>`data-iso-i="${i}" role="button" tabindex="0" aria-label="${_0x1ca('Клетка','Tile')} ${i+1}"`;
+for(let i=0;i<48;i++){const [cx,cy]=pt(i%8,Math.floor(i/8));let cls='iso-hit';if(zones.has(i))cls+=' cz';if(preview.has(i))cls+=' pv';if(i===_0x257)cls+=' sel';out.push(poly([[cx,cy-th/2],[cx+tw/2,cy],[cx,cy+th/2],[cx-tw/2,cy]],'transparent','none',1,`class="${cls}" ${hit(i)}`));}
+// All cabinet vertices use the same projection as the floor. z=0 is the floor.
+for(let sum=0;sum<=12;sum++)for(let y=0;y<6;y++){
+ const x=sum-y;if(x<0||x>=8)continue;const i=y*8+x,c=_0x1c6.grid[i];if(!c)continue;
+ const rack=_0x212(c),cool=c.t==='crac',h=rack?76:cool?49:58;
+ const q=(u,v,z=0)=>{const p=pt(x+u,y+v);return [p[0],p[1]-z]};
+ const A=q(-.34,-.34),B=q(.34,-.34),C=q(.34,.34),D=q(-.34,.34);
+ const a=q(-.34,-.34,h),b=q(.34,-.34,h),d=q(-.34,.34,h),e=q(.34,.34,h);
+ const hot=rack&&(c.over||c.temp>40||c.mods.some(m=>m&&m.broken)),off=!!c.nopower;
+ const edge=i===_0x257?'#b8eaff':hot?'#ad5158':'#496781';
+ const front=(u,z)=>q(u,.34,z),side=(v,z)=>q(.34,v,z);
+ const face=(u1,u2,z1,z2,fill,stroke='none')=>poly([front(u1,z1),front(u2,z1),front(u2,z2),front(u1,z2)],fill,stroke,.65);
+ out.push(`<g class="iso-equipment" ${hit(i)}>`);
+ out.push(poly([A,B,C,D],'#081321'),poly([d,e,C,D],hot?'#35212c':'#172b41',edge,1),poly([b,e,C,B],'#0d1c2e',edge,1),poly([a,b,e,d],'#2a425d',edge,1));
+ out.push(poly([q(-.27,-.27,h+.2),q(.27,-.27,h+.2),q(.27,.27,h+.2),q(-.27,.27,h+.2)],'#20364e','#3a5872',.6));
+ if(rack){
+ out.push(face(-.29,.29,5,h-5,'#091522','#3d5870'));
+ for(let k=0;k<c.mods.length;k++){const m=c.mods[k],z=h-10-k*(h-18)/c.mods.length,sz=(h-18)/c.mods.length-2;const col=!m?'#34495c':off||c.over||m.broken?'#ef6268':c.temp>38?'#f0a646':m.client!=null?'#4cc38a':'#56c6e6';out.push(face(-.25,.25,z-sz,z,m?'#20384e':'#101e2e','#344d64'));for(let n=0;n<3;n++)out.push(face(-.21+n*.065,-.18+n*.065,z-sz+1,z-sz+3,col));for(let n=0;n<3;n++)out.push(line(front(.03+n*.06,z-sz+1),front(.03+n*.06,z-1),'#0a1522',.8));}
+ for(let z=8;z<h-6;z+=5)out.push(line(side(-.23,z),side(.23,z),'#30475c',.6));
+ out.push(face(.27,.30,12,h-12,'#62839a'));
+ }else if(cool){
+ for(let z=8;z<h-10;z+=3)out.push(line(front(-.26,z),front(.26,z),'#48657a',.8));
+ out.push(face(-.22,.22,h-10,h-5,off?'#35495c':'#56c6e6'));
+ for(const u of [-.15,.15]){const p=q(u,0,h+.5);out.push(`<ellipse cx="${p[0]}" cy="${p[1]}" rx="7" ry="3.5" fill="#081522" stroke="#64869a" stroke-width=".8"/>`);for(let n=0;n<6;n++){const t=n*Math.PI/3;out.push(line(p,[p[0]+6*Math.cos(t),p[1]+3*Math.sin(t)],'#64869a',.7));}}
+ }else{out.push(face(-.24,.24,7,h-7,'#243849','#536779'),face(-.17,.17,h-18,h-9,'#10212b','#6d8793'),face(-.12,.12,h-15,h-12,'#4cc38a'));for(let z=12;z<30;z+=5)out.push(line(front(-.17,z),front(.17,z),'#81939d',.8));}
+ const label=q(0,.40,0);out.push(`<text x="${label[0]}" y="${label[1]+8}" class="iso-label" text-anchor="middle" pointer-events="none">${String.fromCharCode(65+y)}-${String(x+1).padStart(2,'0')}</text>`);
+ if(hot||off){const p=q(0,0,h+9);out.push(`<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="${hot?'#ef6268':'#e8b85e'}" stroke="#101923"/>`);}
+ out.push('</g>');
+}
+out.push(`<text x="18" y="488" fill="#7f97b2" opacity=".7" font-family="JetBrains Mono,monospace" font-size="9" letter-spacing="1.5">FACILITY FLOOR · LIVE EQUIPMENT VIEW</text></svg>`);
+const old=floor.querySelector('.iso-scene');if(old)old.outerHTML=out.join('');else floor.insertAdjacentHTML('afterbegin',out.join(''));
+}
+function _0x246(){
+if(!_0x1c6)return;
+const zones=new Set(),pv=new Set();
+if(_0x25c)_0x1c6.grid.forEach((c,i)=>{if(c&&c.t==='crac'&&!c.nopower)_0x1c6.grid.forEach((_,j)=>{if(_0x224(i,j))zones.add(j)})});
+if(_0x20d!=null&&((tool==='crac'&&!_0x1c6.grid[_0x20d])||(_0x1c6.grid[_0x20d]&&_0x1c6.grid[_0x20d].t==='crac')))_0x1c6.grid.forEach((_,j)=>{if(_0x224(_0x20d,j))pv.add(j)});
+_0x1c6.grid.forEach((c,i)=>{
+const el=document.getElementById('c'+i);
+let cls='cell',html='',label=_0x1ca('Пустая плитка','Empty tile');
+if(_0x212(c)){
+cls+=' '+_0x241(c);
+html=`<span class="rk" style="grid-template-rows:repeat(${c.mods.length},1fr)">${c.mods.map(m=>{
+if(!m)return'<i></i>';
+if(!_0x1e7(m))return'<i class="tr"></i>';
+const k=m.client!=null&&_0x1c6.contracts.find(x=>x.id===m.client);
+const st=(m.broken||c.over||c.nopower)?'bad':(c.temp>38||m.found)?'hot':k?'on':'';
+return `<i class="m ${m.type} ${st}"${k?` style="--cl:${k.color}"`:''}></i>`;
+}).join('')}</span><span class="tl">${c.load?Math.round(c.temp)+'°':_0x1ca('пусто','empty')}</span>`;
+label=_0x1ca('Стойка','Rack');
+}else if(c&&c.t==='crac'){cls+=c.nopower?' off':'';html=`<span class="fan"><b></b></span><span class="tl">${_0x1ca('КОНД','COOL')}</span>`;label=_0x1ca('Кондиционер','Cooling unit')}
+else if(c&&c.t==='pwr'){html=`<span class="pw">${_0x1a4}</span><span class="tl">+${kw(_0x23f())}</span>`;label=_0x1ca('Электрощит','Power panel')}
+if(pv.has(i))cls+=' pv';else if(zones.has(i))cls+=' cz';
+if(_0x257===i)cls+=' sel';
+if(el.className!==cls)el.className=cls;
+if(el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}
+el.setAttribute('aria-label',label);
+});
+_0x274();
+}
+function _0x24a(){
+const p=_0x1c6.power,load=p.used/p.cap,pue=p.it?(p.used/p.it):0;
+const racks=_0x1c6.grid.filter(c=>_0x212(c)&&c.load>0),hot=racks.length?Math.max(...racks.map(c=>c.temp)):0;
+const pf=v=>lang==='en'?v.toFixed(2):v.toFixed(2).replace('.',',');
+_0x1a0('#stats').innerHTML=`
+  <div class="stat"><div class="k">${_0x1ca('Баланс','Balance')}</div><div class="v ${_0x1c6.money<0?'neg':''}">${_0x203(_0x1c6.money)}</div></div>
+  <div class="stat"><div class="k">${_0x1ca('За последний час','Last hour')}</div><div class="v ${_0x1c6.lastNet>=0?'pos':'neg'}">${_0x1c6.lastNet>=0?'+':'−'}${_0x203(Math.abs(_0x1c6.lastNet))}</div></div>
+  <div class="stat"><div class="k">${_0x1ca('Мощность','Power')}</div><div class="v">${p.used.toLocaleString(lang==='en'?'en-US':'ru-RU')} <span class="sub">/ ${kw(p.cap)}</span></div><div class="meter"><i class="${load>=.99?'max':load>.85?'hot':''}" style="width:${Math.min(100,load*100)}%"></i></div></div>
+  <div class="stat"><div class="k">PUE</div><div class="v ${pue>1.7?'neg':''}">${p.it?pf(pue):'—'} <span class="sub">${_0x1ca('норма ≤ 1,70','limit ≤ 1.70')}</span></div></div>
+  <div class="stat"><div class="k">${_0x1ca('Самая горячая стойка','Hottest rack')}</div><div class="v ${hot>40?'neg':''}">${racks.length?Math.round(hot)+'°C':'—'}</div></div>
+  <div class="stat"><div class="k">${_0x1ca('Репутация','Reputation')}</div><div class="v">${Math.floor(_0x1c6.rep)} <span class="sub">/ 100</span></div><div class="meter"><i style="width:${_0x1c6.rep}%"></i></div></div>
+  <div class="stat"><div class="k">${_0x1ca('Давление СМИ','Media pressure')}</div><div class="v ${_0x1c6.media>=60?'neg':''}">${Math.round(_0x1c6.media)} <span class="sub">/ 100</span></div><div class="meter"><i class="${_0x1c6.media>=60?'max':_0x1c6.media>=30?'hot':''}" style="width:${_0x1c6.media}%"></i></div>${_0x1c6.media>=60?`<div class="k" style="color:var(--crit);margin-top:6px;text-transform:none;letter-spacing:0;line-height:1.35">${_0x218()}</div>`:''}</div>${_0x21e()}`;
+_0x1a0('#time').textContent=_0x1f2(_0x1c6.tick);
+}
+function _0x24b(){
+let n=0;
+_0x1a0('#tools').innerHTML=_0x1ce.map(t=>{
+if(t.sep)return'<span class="toolsep"></span>';
+n++;const lock=t.lock&&t.lock(),pr=t.price&&t.price();
+return `<button class="tool" data-tool="${t.id}" aria-pressed="${tool===t.id}" ${lock?`disabled title="${_0x1ca('Нужно исследование «GPU-узлы»','Requires research: GPU nodes')}"`:''}><kbd>${n}</kbd>${t.mod?`<span class="sw" style="background:var(--${t.id})"></span>`:''}${_0x1b6(t.n)}${pr?`<span class="pr">${lock?_0x1ca('закрыто','locked'):_0x213(pr)}</span>`:''}</button>`;
+}).join('');
+_0x1a0('#sup').innerHTML=Object.entries(_0x1c9).map(([id,s])=>`<button data-sup="${id}" aria-pressed="${sup===id}">${_0x1b6(s.n)}</button>`).join('');
+_0x1a0('#supnote').textContent=_0x1b6(_0x1c9[sup].note);
+_0x1a0('#showcool').checked=_0x25c;
+}
+function _0x247(){
+const box=_0x1a0('#insp'),c=_0x257!=null&&_0x1c6.grid[_0x257];
+if(!c){box.hidden=true;return}
+box.hidden=false;
+const sellBack=Math.round(c.paid*.4/1000)*1000+(_0x212(c)?c.mods.reduce((s,m)=>s+(m?Math.round(m.paid*.4/1000)*1000:0),0):0);
+let title,rows=[],extra='';
+if(_0x212(c)){
+const st=c.over?_0x1ca('Аварийно отключена','Emergency shutdown'):c.nopower?_0x1ca('Нет питания','No power'):c.mods.some(m=>m&&m.broken)?_0x1ca('Есть сломанный сервер','A server is broken'):c.load?_0x1ca('Работает','Running'):_0x1ca('Пустая','Empty');
+title=_0x1ca(`Стойка · ${c.mods.length} слотов`,`Rack · ${c.mods.length} slots`);
+rows=[[_0x1ca('Состояние','Status'),st],[_0x1ca('Температура','Temperature'),c.load?Math.round(c.temp)+'°C':'—'],[_0x1ca('Охлаждение','Cooling'),c.heat?Math.round(Math.min(1,c.cool/c.heat)*100)+'%':'—'],[_0x1ca('Нагрузка','Load'),kw(c.load)]];
+extra=`<div class="slots">${c.mods.map((m,s)=>{
+if(!m)return `<div class="slotrow emptyslot"><span>${_0x1ca('Пустой слот','Empty slot')}</span><span class="acts" style="margin-left:auto">${['cpu','sto','gpu'].map(t=>`<button class="btn sm" data-act="addmod" data-i="${_0x257}" data-type="${t}" ${(t==='gpu'&&!_0x1be('gpu'))||_0x1c6.money<_0x21f(t)?'disabled':''}>+${_0x223(t)}</button>`).join('')}</span></div>`;
+return `<div class="slotrow"><span class="sw" style="background:var(--${m.type})"></span><span>${_0x223(m.type)} · ${_0x1b6(_0x1c9[m.sup].n)}</span><span class="st">${_0x220(c,m)}</span>
+        <span class="acts">${m.broken?(m.warranty?`<button class="btn pri sm" data-act="repair" data-i="${_0x257}" data-s="${s}">${_0x1ca('По гарантии','Warranty fix')}</button>`:`<button class="btn pri sm" data-act="repair" data-i="${_0x257}" data-s="${s}" ${_0x1c6.money<_0x1c0?'disabled':''}>${_0x1ca('Починить','Repair')} ${_0x213(_0x1c0)}</button>`):''}${m.found?`<button class="btn pri sm" data-act="retmod" data-i="${_0x257}" data-s="${s}">${_0x24f===_0x257+'-'+s?_0x1ca('Точно? Договор расторгнется','Sure? The contract ends'):`${_0x1ca('Вернуть','Return')} +${_0x213(_0x250(m))}`}</button>`:''}${!m.broken&&!m.found&&!m.tested&&_0x1e7(m)?`<button class="btn sm" data-act="testmod" data-i="${_0x257}" data-s="${s}" ${_0x1c6.money<_0x1cd?'disabled':''}>${_0x1ca('Проверить','Test')} ${_0x213(_0x1cd)}</button>`:''}<button class="btn sm${_0x252===_0x257+'-'+s?' pri':''}" data-act="rmmod" data-i="${_0x257}" data-s="${s}">${_0x252===_0x257+'-'+s?_0x1ca('Точно? Договор расторгнется','Sure? The contract ends'):_0x1ca('Снять','Remove')}</button></span></div>`;
+}).join('')}</div><p class="empty">${_0x1ca(`Новые сервера ставятся от поставщика «${_0x1b6(_0x1c9[sup].n)}».`,`New servers come from the ${_0x1b6(_0x1c9[sup].n)} supplier.`)}</p>`;
+}else if(c.t==='crac'){
+const h=_0x1c6.grid.filter((d,j)=>_0x212(d)&&d.heat>0&&_0x224(_0x257,j)).reduce((s,d)=>s+d.heat,0);
+title=_0x1ca('Прецизионный кондиционер','Precision cooling unit');rows=[[_0x1ca('Состояние','Status'),c.nopower?_0x1ca('Нет питания','No power'):_0x1ca('Работает','Running')],[_0x1ca('Нагрузка рядом','Nearby load'),`${h.toFixed(1)} / ${kw(_0x1f7().toFixed(1))}`],[_0x1ca('Потребление','Draw'),kw(_0x1fa())]];
+}else{title=_0x1ca('Электрощит с ИБП','Power panel with UPS');rows=[[_0x1ca('Добавляет','Adds'),kw(_0x23f())]]}
+box.innerHTML=`<h2>${title}<button class="btn sm" data-act="close">${_0x1ca('Закрыть','Close')}</button></h2>
+  <dl>${rows.map(r=>`<dt>${r[0]}</dt><dd>${r[1]}</dd>`).join('')}</dl>${extra}
+  <div class="row" style="justify-content:flex-start"><button class="btn sm" data-act="sellcell" data-i="${_0x257}">${_0x1ca('Демонтировать','Dismantle')}${_0x212(c)?_0x1ca(' вместе с серверами',' with all servers'):''} (${_0x1ca('вернёт','refund')} ${_0x203(sellBack)})</button></div>`;
+}
+function _0x249(){
+document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));
+_0x1a0('#tb-orders').textContent=_0x1c6.offers.length+(_0x1c6.contracts.length?' · '+_0x1c6.contracts.length:'');
+const a=_0x1c6.research.active;
+_0x1a0('#tb-research').textContent=a?Math.round((1-a.left/_0x1c3[a.id].time)*100)+'%':Object.keys(_0x1c6.research.done).length+'/'+_0x1c2.length;
+_0x1a0('#tb-city').textContent=Math.round(_0x1c6.media);_0x1a0('#tb-town').textContent=Math.round(_0x1c6.trust);
+const body=_0x1a0('#tabbody');
+if(tab==='orders'){
+const offers=_0x1c6.offers.map(o=>{
+const K=_0x1b4[o.kind],st=_0x22a(o);
+return `<div class="card ${st.lock?'locked':''}">
+        <div class="row"><span class="name">${_0x227(o)}</span><span class="tag">${_0x1b6(K.tag)}</span></div>
+        ${_0x225(o.need)}
+        <div class="meta"><span><b>${_0x203(o.pay)}</b>${_0x1ca('/ч','/h')}</span><span>${_0x1ca('срок','term')} <b>${_0x20e(o.term)}</b></span><span>${_0x1ca('бонус','bonus')} <b>${_0x213(o.pay*6)}</b></span><span>${_0x1ca('штраф','fine')} <b>${o.pen?_0x213(o.pen)+_0x1ca('/ч','/h'):_0x1ca('нет','none')}</b></span></div>
+        ${K.req?`<div class="req">${_0x1b6(_0x1c1[K.req])}</div>`:''}
+        <div class="row"><span class="meta">${_0x1ca('уйдёт через','expires in')} ${_0x20e(o.expires-_0x1c6.tick)}</span><button class="btn sm ${st.can?'pri':''}" data-act="accept" data-id="${o.id}" ${st.can?'':'disabled'}>${st.why}</button></div>
+      </div>`}).join('')||`<p class="empty">${_0x1ca('Заявок пока нет, скоро появятся.','No offers yet, more are coming.')}</p>`;
+const act=_0x1c6.contracts.map(k=>{
+const K=_0x1b4[k.kind],ok=k.down===0,left=k.ends-_0x1c6.tick;
+return `<div class="card"><div class="row"><span class="name"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:${k.color}"></span>${_0x227(k)}</span><span class="pill ${ok?'ok':'bad'}">${ok?_0x1ca('Работает','Running'):_0x1ca(`Простой ${k.down} из ${K.leave} ч`,`Down ${k.down} of ${K.leave}h`)}</span></div>
+        ${_0x225(k.need)}
+        <div class="prog"><i style="width:${(1-left/k.term)*100}%"></i></div>
+        <div class="meta"><span><b>${_0x203(k.pay)}</b>${_0x1ca('/ч','/h')}</span><span>${_0x1ca('осталось','left')} <b>${_0x20e(left)}</b></span><span>${_0x1ca('бонус','bonus')} <b>${_0x213(k.pay*6)}</b></span></div>
+        <div class="row" style="justify-content:flex-end"><button class="btn sm" data-act="cancel" data-id="${k.id}">${_0x1ca('Расторгнуть (репутация −5)','Cancel (reputation −5)')}</button></div></div>`}).join('');
+body.innerHTML=`<h2>${_0x1ca('Биржа заказов','Contract market')}</h2>${offers}<h2 style="margin-top:6px">${_0x1ca('Действующие контракты','Active contracts')}</h2>${act||`<p class="empty">${_0x1ca('Пока нет клиентов. Поставь сервера и возьми заказ выше.','No clients yet. Install servers and take a contract above.')}</p>`}`;
+}else if(tab==='research'){
+body.innerHTML=`<p class="empty">${_0x1ca('Одно исследование за раз. Платишь сразу, результат через указанное время.','One research at a time. Pay upfront, get the result after the listed time.')}</p>`+_0x1c2.map(r=>{
+const done=_0x1be(r.id),active=a&&a.id===r.id,reqOk=r.req.every(_0x1be);
+let right;
+if(done)right=`<span class="pill ok">${_0x1ca('Готово','Done')}</span>`;
+else if(active)right=`<span class="pill run">${_0x1ca('Идёт, ещё','In progress,')} ${_0x20e(a.left)}</span>`;
+else if(!reqOk)right=`<span class="tag">${_0x1ca('Сначала','First:')} «${_0x1b6(_0x1c3[r.req[0]].n)}»</span>`;
+else right=`<button class="btn sm ${!a&&_0x1c6.money>=r.cost?'pri':''}" data-act="research" data-id="${r.id}" ${a||_0x1c6.money<r.cost?'disabled':''}>${_0x203(r.cost)} · ${_0x20e(r.time)}</button>`;
+return `<div class="card ${!done&&!active&&!reqOk?'locked':''}"><div class="row"><span class="name">${_0x1b6(r.n)}</span>${right}</div><span class="meta">${_0x1b6(r.d)}</span>${active?`<div class="prog"><i style="width:${(1-a.left/r.time)*100}%"></i></div>`:''}</div>`;
+}).join('');
+}else if(tab==='city'){
+body.innerHTML=_0x1ee();
+}else if(tab==='town'){
+body.innerHTML=_0x269();
+}else{
+const cur=_0x1c6.goals.indexOf(false);
+body.innerHTML=`<h2>${_0x1ca('Цели','Goals')}</h2><ol class="goals">${_0x1af.map((g,i)=>`<li class="${_0x1c6.goals[i]?'done':i===cur?'cur':''}">${_0x1b6(g.t)}</li>`).join('')}</ol>
+      <h2 style="margin-top:6px">${_0x1ca('Журнал смены','Shift log')}</h2><ul class="log">${_0x1c6.log.slice(0,30).map(l=>`<li><time>${String(l.t%24).padStart(2,'0')}:00</time><span class="${l.cls}">${l.msg}</span></li>`).join('')}</ul>`;
+}
+}
+function _0x244(){if(!_0x1c6)return;_0x26c();_0x24a();_0x24b();_0x246();_0x247();_0x249();_0x245()}
+
+function _0x20b(){try{return!!localStorage.getItem(_0x1b3)}catch(e){return false}}
+let _0x1f6=null;
+function _0x248(){
+const saved=_0x20b(),sure=_0x1ca('Сохранение сотрётся. Точно?','This erases your save. Sure?');
+const b=[];
+if(saved)b.push(`<button class="mbtn pri" data-m="continue">${_0x1ca('Продолжить','Continue')}<small>${_0x1c6&&!_0x1c6.dead?_0x1f2(_0x1c6.tick):''}</small></button>`);
+b.push(`<button class="mbtn ${saved?'':'pri'}" data-m="tutorial">${_0x1f6==='tutorial'?sure:_0x1ca('Начать с обучения','Start with tutorial')}<small>${_0x1ca('3 мин','3 min')}</small></button>`);
+b.push(`<button class="mbtn" data-m="new">${_0x1f6==='new'?sure:_0x1ca('Новая игра','New game')}</button>`);
+b.push(`<button class="mbtn" data-m="settings">${_0x1ca('Настройки','Settings')}</button>`);
+b.push(`<button class="mbtn" data-m="about">${_0x1ca('Об игре','About')}</button>`);
+b.push(`<button class="mbtn" data-m="news">${_0x1ca('Что нового','What’s new')}<small>v${_0x1d2}</small></button>`);
+b.push(`<button class="mbtn" data-m="wiki">${_0x1ca('Справочник','Guide')}</button>`);
+b.push(`<button class="mbtn" data-m="road">${_0x1ca('Планы разработки','Roadmap')}</button>`);
+b.push(`<button class="mbtn" data-m="bug">${_0x1ca('Нашли баг?','Found a bug?')}</button>`);
+_0x1a0('#mbtns').innerHTML=b.join('');
+}
+function _0x25d(){
+if(_0x1c6&&_0x20f)_0x254();
+_0x20f=false;_0x222=false;_0x238=false;_0x252=null;_0x24f=null;_0x25a(0);_0x1a0('#toast').hidden=true;_0x1a0('#game').hidden=true;_0x1a0('#menu').hidden=false;_0x1f3();_0x1f6=null;_0x248();_0x245();_0x25f();
+}
+function _0x200(){
+_0x20f=true;_0x1a0('#menu').hidden=true;_0x1a0('#game').hidden=false;_0x262();_0x244();_0x25a(_0x1c6.dead?0:(_0x1c6.tut>=0?1:_0x1c8.speed));
+if(_0x1c6.dead)_0x25b();
+else if(_0x1c6.ev){_0x237();_0x22d()}
+}
+function _0x21a(m){
+if(m==='continue'){if(load())_0x200();return}
+if(m==='new'||m==='tutorial'){
+if(_0x20b()&&_0x1f6!==m){_0x1f6=m;_0x248();setTimeout(()=>{if(_0x1f6===m){_0x1f6=null;_0x248()}},3500);return}
+_0x1f6=null;_0x226(m==='tutorial');_0x254();_0x200();return;
+}
+if(m==='settings')_0x232();
+if(m==='bug')_0x22c();
+if(m==='road')_0x231();
+if(m==='wiki')_0x234(null,'menu');
+if(m==='news')_0x22f();
+if(m==='about')_0x22e(`<h2>${_0x1ca('Об игре','About')}</h2><p>${_0x1ca('Симулятор ЦОД — браузерная игра в разработке про строительство дата-центра. Ставь стойки и сервера, охлаждай, подключай мощность, бери контракты и проходи проверки.','Data Center Simulator is a browser game in development about building a data center. Place racks and servers, keep them cool, add power, win contracts and pass inspections.')}</p><p>${_0x1ca('Версия 0.5.5.5: изометрический машинный зал, визуализация оборудования, исправления проверок и безопасный выбор вариантов событий. В симуляции сохранены город, пресса, контракты, исследования и экономика. Прогресс хранится в этом браузере.','Version 0.5.5.5: an isometric data center floor, live equipment visuals, inspection fixes and safer event choices. The city, press, contracts, research and economy remain part of the simulation. Progress is saved in this browser.')}</p><div class="row" style="justify-content:flex-end"><button class="btn pri" data-act="mclose">${_0x1ca('Закрыть','Close')}</button></div>`);
+}
+function _0x22e(html){const mb=_0x1a0('#mbox');mb.innerHTML=html;_0x1a0('#modal').hidden=false;const f=_0x1a0('#mbox button');if(f)f.focus({preventScroll:true});mb.scrollTop=0}
+function _0x1f3(){_0x1a0('#modal').hidden=true}
+let _0x24d=false;
+function _0x232(){
+_0x22e(`<h2>${_0x1ca('Настройки','Settings')}</h2>
+   <div class="setrow"><span>${_0x1ca('Язык','Language')}</span><div class="seg"><button data-lang="ru" aria-pressed="${lang==='ru'}">Русский</button><button data-lang="en" aria-pressed="${lang==='en'}">English</button></div></div>
+   <div class="setrow"><span>${_0x1ca('Скорость при запуске','Default speed')}</span><div class="seg">${[1,3].map(v=>`<button data-set="speed" data-v="${v}" aria-pressed="${_0x1c8.speed===v}">${v}×</button>`).join('')}</div></div>
+   <div class="setrow"><label><input type="checkbox" id="st-cool" ${_0x1c8.cool?'checked':''}> ${_0x1ca('Показывать зоны охлаждения','Show cooling zones')}</label></div>
+   <div class="setrow"><label><input type="checkbox" id="st-anim" ${_0x1c8.anim?'checked':''}> ${_0x1ca('Анимации','Animations')}</label></div>
+   <div class="setrow"><span>${_0x1ca('Прогресс','Progress')}</span><button class="btn sm" data-act="reset">${_0x24d?_0x1ca('Нажми ещё раз, чтобы стереть','Click again to erase'):_0x1ca('Сбросить сохранение','Reset save')}</button></div>
+   <div class="row" style="justify-content:flex-end"><button class="btn pri" data-act="mclose">${_0x1ca('Готово','Done')}</button></div>`);
+}
+function _0x230(){
+if(!_0x20f||_0x1c6.dead||_0x1c6.ev)return;_0x237();
+_0x22e(`<h2>${_0x1ca('Пауза','Paused')}</h2><p>${_0x1f2(_0x1c6.tick)} · ${_0x1ca('баланс','balance')} ${_0x203(_0x1c6.money)}</p>
+   <div class="mbtns" style="width:100%"><button class="mbtn pri" data-act="resume">${_0x1ca('Продолжить','Resume')}</button><button class="mbtn" data-act="psettings">${_0x1ca('Настройки','Settings')}</button><button class="mbtn" data-act="pwiki">${_0x1ca('Справочник','Guide')}</button><button class="mbtn" data-act="proad">${_0x1ca('Планы разработки','Roadmap')}</button><button class="mbtn" data-act="tomenu">${_0x1ca('Выйти в главное меню','Main menu')}</button></div>`);
+}
+function _0x25b(){
+_0x22e(`<h2>${_0x1ca('Банкротство','Bankrupt')}</h2><p>${_0x1ca(`Долги превысили ${_0x203(150000)}, дата-центр закрыт. Совет: начни с майнеров, ставь кондиционер сразу и не бери заказы с большими штрафами, пока не уверен в охлаждении.`,`Your debt passed ${_0x203(150000)} and the data center closed. Tip: start with miners, place cooling right away, and avoid high-fine contracts until your cooling is solid.`)}</p>
+   <div class="mbtns" style="width:100%"><button class="mbtn pri" data-act="restart">${_0x1ca('Начать заново','Try again')}</button><button class="mbtn" data-act="tomenu">${_0x1ca('Главное меню','Main menu')}</button></div>`);
+}
+function _0x259(l){
+lang=l;_0x1c8.lang=l;_0x255();_0x1e6();
+if(!_0x1a0('#modal').hidden){if(_0x1a0('#mbox [data-act="reset"]'))_0x232();else if(_0x20f&&_0x1a0('#mbox [data-act="resume"]'))_0x230();else if(_0x20f&&_0x1c6&&_0x1c6.ev)_0x22d()}
+if(_0x20f)_0x244();else _0x248();
+}
+function _0x1e5(){document.documentElement.classList.toggle('noanim',!_0x1c8.anim)}
+function _0x255(){try{localStorage.setItem(_0x1b3+'\x2d\x73\x65\x74\x74\x69\x6e\x67\x73',JSON.stringify(_0x1c8))}catch(e){}_0x1e5()}
+function _0x214(){
+try{const s=JSON.parse(localStorage.getItem(_0x1b3+'\x2d\x73\x65\x74\x74\x69\x6e\x67\x73'));if(s)_0x1c8=Object.assign(_0x1c8,s)}catch(e){}
+lang=_0x1c8.lang||'en';
+_0x1e5();
+}
+
+let _0x1e8=null;
+function _0x25f(){
+const cv=_0x1a0('#bgc'),ctx=cv.getContext('2d');
+const reduce=!_0x1c8.anim||matchMedia('(prefers-reduced-motion: reduce)').matches;
+let w,h,dpr,leds=[];
+function size(){
+dpr=Math.min(2,window.devicePixelRatio||1);w=cv.clientWidth;h=cv.clientHeight;cv.width=w*dpr;cv.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
+leds=[];const rw=70,gap=18;
+for(let x=w*.35;x<w;x+=rw+gap)for(let y=20;y<h;y+=14)if(Math.random()<.9)leds.push({x:x+8,y,c:Math.random()<.07?'#4cc38a':Math.random()<.5?'#56c6e6':'#3d7bd9',p:Math.random()*6.28,s:.5+Math.random()*2.5,on:Math.random()<.7,rw});
+}
+function draw(t){
+ctx.fillStyle='#0a1320';ctx.fillRect(0,0,w,h);
+const rw=70,gap=18;
+for(let x=w*.35;x<w;x+=rw+gap){ctx.fillStyle='#0e1a2b';ctx.fillRect(x,8,rw,h-16);ctx.strokeStyle='#1a2e47';ctx.strokeRect(x+.5,8.5,rw-1,h-17)}
+for(const l of leds){
+const a=reduce?(l.on?.8:.15):(.15+.85*Math.max(0,Math.sin(t/1000*l.s+l.p))**3);
+ctx.globalAlpha=a;ctx.fillStyle=l.c;ctx.fillRect(l.x,l.y,3,3);ctx.fillRect(l.x+l.rw-24,l.y,14,2);
+}
+ctx.globalAlpha=1;
+if(!reduce)_0x1e8=requestAnimationFrame(draw);
+}
+size();window.onresize=()=>{if(!_0x1a0('#menu').hidden){size();if(reduce)draw(0)}};
+cancelAnimationFrame(_0x1e8);if(reduce)draw(0);else _0x1e8=requestAnimationFrame(draw);
+}
+function _0x262(){cancelAnimationFrame(_0x1e8);_0x1e8=null;window.onresize=null}
+
+function _0x25a(s){
+s=s>0?Math.min(s,2):0;if(_0x1c6&&_0x1c6.ev)s=0;speed=s;clearInterval(_0x267);_0x267=null;
+if(s>0&&_0x20f&&_0x1c6&&!_0x1c6.dead)_0x267=setInterval(_0x261,1000/s);
+document.querySelectorAll('#speed button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.speed===s));
+}
+document.addEventListener('click',e=>{
+const m=e.target.closest('[data-m]');if(m){_0x21a(m.dataset.m);return}
+const lb=e.target.closest('[data-lang]');if(lb){_0x259(lb.dataset.lang);return}
+const t=e.target.closest('[data-tool],[data-sup],[data-speed],[data-act],[data-tab],[data-set]');if(!t)return;
+if(t.dataset.tool){if(t.disabled)return;tool=t.dataset.tool;_0x244()}
+else if(t.dataset.sup){sup=t.dataset.sup;_0x244()}
+else if(t.dataset.speed!=null)_0x25a(+t.dataset.speed);
+else if(t.dataset.tab){tab=t.dataset.tab;_0x249();_0x245()}
+else if(t.dataset.set==='speed'){_0x1c8.speed=+t.dataset.v;_0x255();_0x232()}
+else{
+const a=t.dataset.act,i=+t.dataset.i,s=+t.dataset.s;
+if(a==='accept')_0x1de(+t.dataset.id);
+if(a==='research')_0x260(t.dataset.id);
+if(a==='evinspect'){_0x1f3();_0x244()}
+if(a==='evopen'&&_0x1c6.ev)_0x22d();
+if(a==='evchoice')_0x1ec(+t.dataset.c);
+if(a==='evdone')_0x201();
+if(a==='city')_0x1ed(t.dataset.id);
+if(a==='town')_0x268(t.dataset.id);
+if(a==='taskyes')_0x264(true);
+if(a==='taskno')_0x264(false);
+if(a==='tasklater'){_0x1f3();_0x24e()}
+if(a==='testmod')_0x266(i,s);
+if(a==='retmod'){const m=_0x1c6.grid[i]&&_0x1c6.grid[i].mods[s],key=i+'-'+s;if(m&&m.client!=null&&_0x24f!==key){_0x24f=key;_0x247();setTimeout(()=>{if(_0x24f===key){_0x24f=null;if(_0x1c6&&_0x20f)_0x247()}},4000)}else{_0x24f=null;_0x251(i,s)}}
+if(a==='bug')_0x22c();
+if(a==='road')_0x231();
+if(a==='proad'){_0x238=true;_0x231()}
+if(a==='wiki')_0x234(t.dataset.id||null,_0x20f?(speed?'game':'still'):'menu');
+if(a==='wikisec')_0x234(t.dataset.id);
+if(a==='wikiclose')_0x1f4();
+if(a==='pwiki')_0x234(null,'pause');
+if(a==='bugclose'){_0x1f3();_0x24e();if(!_0x20f)_0x248()}
+if(a==='copydiag'){
+const el=_0x1a0('#diagtxt'),_0x257=()=>{const r=document.createRange();r.selectNodeContents(el);const g=getSelection();g.removeAllRanges();g.addRange(r)};
+try{navigator.clipboard.writeText(el.textContent).then(()=>{t.textContent=_0x1ca('Скопировано','Copied')}).catch(_0x257)}catch(err){_0x257()}
+}
+if(a==='fbno'){_0x1c8.fbNo=(_0x1c8.fbNo||0)+1;_0x1c8.fbAt=((_0x1c6&&_0x1c6.stats.events)||0)+4;if(_0x1c8.fbNo>=2)_0x1c8.fbDone=true;_0x255();_0x1a0('#toast').hidden=true}
+if(a==='fbyes'){_0x1c8.fbDone=true;_0x255();_0x1a0('#toast').hidden=true}
+if(a==='addmod')_0x211(i,t.dataset.type);
+if(a==='rmmod'){const m=_0x1c6.grid[i]&&_0x1c6.grid[i].mods[s],key=i+'-'+s;if(m&&m.client!=null&&_0x252!==key){_0x252=key;_0x247();setTimeout(()=>{if(_0x252===key){_0x252=null;if(_0x1c6&&_0x20f)_0x247()}},4000)}else{_0x252=null;_0x243(i,s)}}
+if(a==='repair')_0x24c(i,s);
+if(a==='sellcell')_0x258(i);
+if(a==='close'){_0x257=null;_0x252=null;_0x24f=null;_0x244()}
+if(a==='cancel'){const k=_0x1c6.contracts.find(x=>x.id===+t.dataset.id);if(k){_0x1ff(k,_0x1ca(`Договор с «${_0x23b(_0x227(k))}» расторгнут`,`Contract with ${_0x227(k)} cancelled`),5);_0x1e2()}}
+if(a==='tutnext')_0x26d();
+if(a==='tutskip'){_0x1c6.tut=-1;_0x244();_0x254()}
+if(a==='pause')_0x230();
+if(a==='resume'){_0x1f3();_0x24e()}
+if(a==='psettings'){_0x238=true;_0x232()}
+if(a==='tomenu')_0x25d();
+if(a==='restart'){_0x1f3();_0x222=false;_0x226(false);_0x254();_0x200()}
+if(a==='mclose'){_0x1f3();if(_0x238){_0x238=false;_0x230()}else{_0x24e();if(!_0x20f)_0x248()}}
+if(a==='reset'){
+if(!_0x24d){_0x24d=true;_0x232();setTimeout(()=>{_0x24d=false},3500);return}
+_0x24d=false;try{localStorage.removeItem(_0x1b3)}catch(err){}_0x1c6=null;_0x25d();
+}
+}
+});
+document.addEventListener('change',e=>{
+if(e.target.id==='showcool'){_0x25c=e.target.checked;_0x246()}
+if(e.target.id==='st-cool'){_0x1c8.cool=e.target.checked;_0x25c=_0x1c8.cool;_0x255();if(_0x20f)_0x244()}
+if(e.target.id==='st-anim'){_0x1c8.anim=e.target.checked;_0x255()}
+});
+document.addEventListener('keydown',e=>{
+if(e.target.matches('input,textarea'))return;
+if(e.key==='Escape'){
+if(!_0x1a0('#modal').hidden&&_0x1a0('#mbox .wiki')){_0x1f4();return}
+if(!_0x1a0('#modal').hidden){if(_0x20f&&_0x1c6&&(_0x1c6.dead||_0x1c6.ev))return;_0x1f3();if(_0x238){_0x238=false;_0x230();return}_0x24e();if(!_0x20f)_0x248();return}
+if(_0x20f){if(_0x257!=null){_0x257=null;_0x252=null;_0x24f=null;_0x244()}else _0x230()}
+return;
+}
+if(!_0x20f||!_0x1a0('#modal').hidden)return;
+const n=parseInt(e.key,10);
+if(n>=1&&n<=_0x1cf.length){const t=_0x1cf[n-1];if(!(t.lock&&t.lock())){tool=t.id;_0x244()}}
+if(e.code==='Space'){e.preventDefault();if(speed){_0x23d=speed;_0x25a(0)}else _0x25a(_0x23d||1)}
+});
+
+const _0x1b3='dc-sim-0555-experimental';
+function _0x1d7(s){
+const raw=`dc0502|${Math.round(s.money||0)}|${Math.round(s.rep||0)}|${Math.round(s.trust||0)}|${s.tick||0}|${(s.contracts||[]).length}|${Object.keys(s.research&&s.research.done||{}).length}`;
+let h=2166136261;
+for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,16777619)}
+return (h>>>0).toString(36);
+}
+function _0x254(){if(!_0x1c6)return;try{_0x1c6._sig=_0x1d7(_0x1c6);localStorage.setItem(_0x1b3,JSON.stringify(_0x1c6))}catch(e){if(!_0x256){_0x256=true;log(_0x1ca('Браузер блокирует сохранение прогресса (localStorage недоступен).','Browser storage is blocked: progress will not be saved.'),'warn');if(_0x20f&&tab==='log')_0x249()}}}
+function load(){try{const s=JSON.parse(localStorage.getItem(_0x1b3));if(s&&s.grid&&s.grid.length===_0x1ba&&s.research){if(s._sig&&s._sig!==_0x1d7(s)){s.money=Math.min(s.money||0,100000);s.rep=Math.min(s.rep||0,15);s.trust=Math.min(s.trust||50,50)}_0x1c6=_0x21b(s);_0x25c=_0x1c8.cool;_0x263();return true}}catch(e){}return false}
+const _0x1da=h=>!h||h==='\x6c\x6f\x63\x61\x6c\x68\x6f\x73\x74'||h==='\x31\x32\x37\x2e\x30\x2e\x30\x2e\x31'||/(^|\.)(itch\.io|itch\.zone|hwcdn\.net)$/i.test(h);
+const _0x1dd=(()=>{try{return document.referrer?new URL(document.referrer).hostname:''}catch(e){return''}})();
+const _0x1d9=_0x1da(location.hostname)&&_0x1da(_0x1dd);
+function _0x1d8(){
+if(_0x1d9||location.hostname.endsWith('.onrender.com'))return;
+const mf=document.querySelector('.mfoot');
+if(mf&&!mf.dataset.mir){mf.dataset.mir='1';mf.innerHTML+=` · <a href="${_0x1ae}" target="_blank" rel="noopener" style="color:var(--cool)">${_0x1ca('Оригинал на itch.io','Official version on itch.io')}</a>`}
+if(_0x20f&&_0x1c6&&_0x1c6.tick>=32){
+let b=document.getElementById('\x6d\x69\x72\x72\x6f\x72\x2d\x62\x61\x72');
+if(!b){
+b=document.createElement('div');b.id='\x6d\x69\x72\x72\x6f\x72\x2d\x62\x61\x72';
+b.style.cssText='background:var(--panel2);border:1px solid var(--cool);border-radius:6px;padding:7px 12px;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap';
+const wrap=document.getElementById('game');
+if(wrap)wrap.insertBefore(b,wrap.firstChild);
+}
+b.innerHTML=`<span>${_0x1ca('Вы играете на стороннем сайте. Актуальная версия и сохранения — на официальной странице автора:','You are playing on an unofficial mirror. Get updates and full support on the official page:')}</span><a class="btn sm pri" href="${_0x1ae}" target="_blank" rel="noopener">pavel37.itch.io</a>`;
+}
+}
+const notice=document.createElement('button');notice.id='criticalNotice';notice.hidden=true;notice.style.cssText='position:fixed;top:8px;left:10%;width:80%;z-index:1000;background:#592b35;color:white;padding:12px;border:1px solid #ef6268;border-radius:8px';notice.onclick=()=>notice.hidden=true;document.body.appendChild(notice);
+const eventButton=document.createElement('button');eventButton.className='btn pri';eventButton.dataset.act='evopen';eventButton.hidden=true;eventButton.style.cssText='position:fixed;bottom:12px;right:12px;z-index:90';document.body.appendChild(eventButton);
+const _0x1db=_0x244, _0x1dc=_0x248;
+_0x244=function(){_0x1db();eventButton.hidden=!(_0x20f&&_0x1c6&&_0x1c6.ev);eventButton.textContent=_0x1ca("Решение ожидается","Decision pending");_0x1d8()};
+_0x248=function(){_0x1dc();_0x1d8()};
+_0x214();_0x1e6();load();_0x25d();_0x217();
+
+})();</script>
+
+</body>
+</html>
